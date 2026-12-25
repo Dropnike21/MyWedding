@@ -127,6 +127,8 @@ window.addEventListener("beforeunload",event=>{if(remoteActive&&unsavedChanges){
 function setSyncState(label,bad=false) {
   const mode=document.querySelector(".planner-mode");
   const note=document.querySelector(".planner-toolbar small");
+  const retry=document.getElementById("planner-retry-save");
+  if(retry)retry.hidden=!(bad||label==="PLANNER SYNCED");
   if(mode){
     mode.innerHTML='<span class="live-dot"></span>'+esc(label);
     mode.classList.toggle("error",bad);
@@ -1660,7 +1662,7 @@ function applyRoleUI(role){
   }
   signout.hidden=false;
   let retry=document.getElementById("planner-retry-save");
-  if(!retry){retry=document.createElement("button");retry.type="button";retry.id="planner-retry-save";retry.className="button outlined planner-compact";retry.textContent="Retry save";document.querySelector(".planner-toolbar-actions")?.appendChild(retry);retry.addEventListener("click",async()=>{retry.disabled=true;try{await save()}finally{retry.disabled=false}})}
+  if(!retry){retry=document.createElement("button");retry.type="button";retry.id="planner-retry-save";retry.className="button outlined planner-compact";retry.textContent="Retry save";retry.hidden=true;document.querySelector(".planner-toolbar-actions")?.appendChild(retry);retry.addEventListener("click",async()=>{retry.disabled=true;try{await save()}finally{retry.disabled=false}})}
   const exportButton=document.getElementById("planner-export");if(exportButton){exportButton.hidden=role!=="owner";exportButton.disabled=role!=="owner";}
   const reset=document.getElementById("planner-reset");
   if(reset){
