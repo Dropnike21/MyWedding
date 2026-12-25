@@ -667,19 +667,24 @@ exports.getInvitationDetails = onCall(configuration({maxInstances:8}),async requ
     throw new HttpsError("permission-denied","Invitation link expired.");
   let rsvp=snap.get("rsvp") || "Pending";
   let confirmedSeats=Number(snap.get("confirmedSeats")||0);
+  let partyLabel=optionalText(snap.get("partyLabel"),120);
+  let invitedSeats=Number(snap.get("invitedSeats")||1);
   const sourceGuestId=optionalText(snap.get("sourceGuestId"),100);
   if(sourceGuestId && /^[A-Za-z0-9_-]{1,100}$/.test(sourceGuestId)){
     const guest=await db.doc("weddings/main/guests/"+sourceGuestId).get();
     if(guest.exists){
       rsvp=guest.get("rsvp") || rsvp;
       confirmedSeats=Number(guest.get("confirmed")||0);
+      partyLabel=optionalText(guest.get("name"),120)||partyLabel;
+      const currentSeats=Number(guest.get("seats"));
+      if(Number.isInteger(currentSeats)&&currentSeats>=1&&currentSeats<=30)invitedSeats=currentSeats;
     }
   }
   return {
-    partyLabel:optionalText(snap.get("partyLabel"),120),
-    invitedSeats:Number(snap.get("invitedSeats")||1),
+    partyLabel,
+    invitedSeats,
     rsvp,
-    confirmedSeats,
+    confirmedSeats:rsvp==="Yes"?Math.min(invitedSeats,Math.max(0,confirmedSeats)):0,
   };
 });
 
@@ -1165,11 +1170,8 @@ exports.respondToInvitation = onCall(configuration({}, false), async request => 
     const details=await tx.get(db.doc("publicWeddingDetails/current"));
     if(details.get("rsvpMode")==="Messenger only")
       throw new HttpsError("failed-precondition","Please confirm attendance through Messenger.");
-    const maxSeats = Number(invitation.get("invitedSeats") || 1);
+    let maxSeats = Number(invitation.get("invitedSeats") || 1);
     const attending = rsvp === "Yes" ? Number(request.data?.attendingSeats) : 0;
-    if (rsvp === "Yes" &&
-        (!Number.isInteger(attending) || attending < 1 || attending > maxSeats))
-      throw new HttpsError("invalid-argument", "Choose 1 to " + maxSeats + " attending.");
 
     const sourceGuestId=optionalText(invitation.get("sourceGuestId"),100);
     let planningGuestRef=null;
@@ -1177,13 +1179,21 @@ exports.respondToInvitation = onCall(configuration({}, false), async request => 
     if(sourceGuestId && /^[A-Za-z0-9_-]{1,100}$/.test(sourceGuestId)){
       planningGuestRef=db.doc("weddings/main/guests/"+sourceGuestId);
       planningGuest=await tx.get(planningGuestRef);
+      if(planningGuest.exists){
+        const currentSeats=Number(planningGuest.get("seats"));
+        if(Number.isInteger(currentSeats)&&currentSeats>=1&&currentSeats<=30)maxSeats=currentSeats;
+      }
     }
+    if (rsvp === "Yes" &&
+        (!Number.isInteger(attending) || attending < 1 || attending > maxSeats))
+      throw new HttpsError("invalid-argument", "Choose 1 to " + maxSeats + " attending.");
 
     // One guest/family response is stored on the invitation, not per device.
     // A family may submit a later correction from any device with its code.
     tx.update(invitationRef, {
       rsvp,
       confirmedSeats: attending,
+      invitedSeats: maxSeats,
       respondedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
