@@ -264,6 +264,16 @@ function fundingPlan(settings, forecast, paid, dueItems, today) {
     gap:Math.max(0,remaining-cash-monthly*months),
     monthlyNeeded:months?Math.ceil(Math.max(0,remaining-cash)/months*100)/100:null};
 }
+function supplierComparison(vendors) {
+  const grouped=new Map();
+  for(const v of active(vendors)){
+    if(v.status==="Cancelled")continue;
+    const key=v.category||"Uncategorized";
+    if(!grouped.has(key))grouped.set(key,[]);
+    grouped.get(key).push(v);
+  }
+  return [...grouped].map(([category,options])=>({category,options:options.sort((a,b)=>(num(a.quote)>0?num(a.quote):Infinity)-(num(b.quote)>0?num(b.quote):Infinity)||String(a.name).localeCompare(String(b.name)))})).sort((a,b)=>a.category.localeCompare(b.category));
+}
 function contributionTotals(records) {
   const totals={Civil:{Angela:0,Joseph:0,Other:0,net:0},Garden:{Angela:0,Joseph:0,Other:0,net:0}};
   for(const r of active(records)){
@@ -316,6 +326,8 @@ function guestMatchesFilter(g,filter) {
   if(filter==="Unsent")return !g.invitationSentDate;
   if(filter==="Sent")return Boolean(g.invitationSentDate);
   if(filter==="Follow up")return Boolean(g.invitationSentDate)&&!["Yes","No"].includes(g.rsvp);
+  if(filter==="Dietary notes")return Boolean(String(g.dietary||"").trim());
+  if(filter==="Not checked in")return g.rsvp==="Yes"&&num(g.checkedIn)<num(g.confirmed);
   return filter==="All"||(g.rsvp||"Pending")===filter;
 }
 function planningDeadlines(data) {
@@ -383,7 +395,7 @@ const schemas = {
       ["contact","Contact / Messenger","text",false],
       ["notes","Notes","textarea",false]
     ],
-    columns:[["name","Guest"],["side","Side"],["seats","Seats"],["rsvp","Attendance"],["confirmed","Confirmed"],["invitationSentDate","Sent"],["followUpDate","Follow-up"],["table","Table"],["checkedIn","Checked in"]]
+    columns:[["name","Guest"],["side","Side"],["seats","Seats"],["rsvp","Attendance"],["confirmed","Confirmed"],["invitationSentDate","Sent"],["followUpDate","Follow-up"],["table","Table"],["checkedIn","Checked in"],["dietary","Dietary notes"]]
   },
   vendors:{
     title:"Suppliers & Bookings",singular:"supplier",collection:"vendors",
@@ -645,6 +657,7 @@ function renderEntity(view) {
   const guestSummary=view==="guests"?guestAttendanceSummary(db.guests):null;
   const seating=["guests","tables"].includes(view)?seatingSummary(db.guests,db.tables):null;
   const ledger=view==="contributions"?contributionTotals(db.contributions):null;
+  const comparisons=view==="vendors"?supplierComparison(db.vendors):null;
   const formRec=selected||defaultRecord(view);
   const editorTitle=selected?esc((selected.name||selected.title||selected.role||schema.singular)):"Add "+esc(schema.singular);
 
@@ -653,10 +666,11 @@ function renderEntity(view) {
       "<button class='button primary planner-compact' id='planner-new'>+ New "+esc(schema.singular)+"</button>"+
       (view==="guests"?((remoteActive?"<button class='button outlined planner-compact' id='planner-refresh-guests'>Refresh attendance</button>":"")+(organizerRole==="owner"?"<button class='button outlined planner-compact' id='planner-invitation-manage'>Invitations &amp; photo cleanup</button>":"")):""))+
     (financeSection?financeTabs(view):"")+
+    (comparisons?'<section class="planner-card"><div class="planner-card-head"><h3>Quotation comparison</h3></div><p class="planner-muted">Compare suppliers within each category. Mark alternative quotations Comparison only to exclude their unpaid costs from the forecast. Confirm package inclusions before selecting a supplier.</p>'+(comparisons.length?comparisons.map(group=>'<h4>'+esc(group.category)+'</h4><div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Supplier</th><th>Quote</th><th>Package</th><th>Valid until</th><th>Contract</th><th>Budget</th></tr></thead><tbody>'+group.options.map(v=>'<tr><td><button data-open-view="vendors" data-open-id="'+esc(v.id)+'">'+esc(v.name)+'</button></td><td>'+(num(v.quote)>0?money.format(v.quote):"Not quoted")+'</td><td>'+esc(v.package||"—")+'</td><td>'+dateLabel(v.quoteValidUntil)+'</td><td>'+esc(v.contractStatus||"—")+'</td><td>'+esc(v.forecastTreatment||"Include")+'</td></tr>').join("")+'</tbody></table></div>').join(""):empty("Add supplier quotations to compare."))+'</section>':"")+
     (ledger?'<p class="planner-muted">Historical actual deposits minus withdrawals. These are not current cash on hand and are not added to the manual funding balance or counted as expenses. Reconcile cash available separately.</p><div class="planner-metrics compact">'+["Civil","Garden"].map(f=>metric(f+" net contributions",money.format(ledger[f].net),"Angela "+money.format(ledger[f].Angela)+" · Joseph "+money.format(ledger[f].Joseph)+" · Other "+money.format(ledger[f].Other))).join("")+"</div>":"")+
     (seating?'<section class="planner-card"><div class="planner-card-head"><h3>Seating &amp; check-in</h3><button data-jump="'+(view==="tables"?"guests":"tables")+'">'+(view==="tables"?"Back to guests":"Manage tables")+'</button></div><div class="planner-metrics compact">'+metric("Confirmed / capacity",seating.confirmed+" / "+seating.capacity,"Registered tables")+metric("Unassigned confirmed",seating.unassigned,seating.unknownTable+" at unknown tables")+metric("Checked in",seating.checkedIn,seating.checkInMismatch+" parties with attendance mismatch")+metric("Dietary notes",seating.dietary,"Confirmed parties, not individual meals")+'</div><div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Table</th><th>Capacity</th><th>Reserved</th><th>Confirmed</th><th>Checked in</th><th>Capacity warning</th></tr></thead><tbody>'+seating.groups.map(t=>'<tr><td>'+esc(t.name)+'</td><td>'+t.capacity+'</td><td>'+t.reserved+'</td><td>'+t.confirmed+'</td><td>'+t.checkedIn+'</td><td>'+esc(t.confirmed>t.capacity?"Confirmed over capacity":t.reserved>t.capacity?"Reserved over capacity":"Within capacity")+'</td></tr>').join("")+'</tbody></table></div></section>':"")+
     (guestSummary?'<div class="planner-metrics compact">'+metric("Invited parties",guestSummary.parties,guestSummary.seats+" seats reserved")+metric("Confirmed seats",guestSummary.confirmed,guestSummary.pending+" pending · "+guestSummary.maybe+" maybe")+metric("Invitations marked sent",guestSummary.sent,(guestSummary.parties-guestSummary.sent)+" not yet marked sent")+metric("Follow-up parties",guestSummary.followups,guestSummary.declined+" seats declined")+"</div>":"")+
-    '<section class="planner-list-card planner-list-card-full"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search '+esc(schema.title.toLowerCase())+'" value="'+esc(search)+'" />'+(view==="guests"?'<label for="guest-filter">Filter</label><select id="guest-filter">'+["All","Unsent","Sent","Follow up","Pending","Yes","Maybe","No"].map(x=>'<option'+(guestFilter===x?' selected':'')+'>'+esc(x)+'</option>').join("")+'</select>':"")+'<span>'+filtered.length+' matching</span></div>'+
+    '<section class="planner-list-card planner-list-card-full"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search '+esc(schema.title.toLowerCase())+'" value="'+esc(search)+'" />'+(view==="guests"?'<label for="guest-filter">Filter</label><select id="guest-filter">'+["All","Unsent","Sent","Follow up","Pending","Yes","Maybe","No","Dietary notes","Not checked in"].map(x=>'<option'+(guestFilter===x?' selected':'')+'>'+esc(x)+'</option>').join("")+'</select>':"")+'<span>'+filtered.length+' matching</span></div>'+
       (filtered.length?'<div class="planner-table-wrap"><table class="planner-table"><thead><tr>'+schema.columns.map(c=>'<th>'+esc(c[1])+'</th>').join("")+'</tr></thead><tbody>'+
         filtered.map(r=>'<tr data-record="'+esc(r.id)+'">'+schema.columns.map(c=>'<td>'+cellValue(c[0],r[c[0]],r)+'</td>').join("")+'</tr>').join("")+
       '</tbody></table></div>':empty("Create the first "+schema.singular+" using + New "+schema.singular+"."))+
@@ -737,8 +751,8 @@ function renderEntity(view) {
       if(selected&&selected.name!==record.name&&active(db.guests).some(g=>String(g.table||"").trim().toLowerCase()===selected.name.trim().toLowerCase())){alert("Reassign guests before renaming this table.");return;}
     }
     if(view==="guests"&&(!selected||num(record.checkedIn)!==num(selected.checkedIn))&&(!Number.isInteger(record.checkedIn)||record.checkedIn<0||record.checkedIn>record.confirmed)){alert("Check-in count must be between zero and confirmed attendance.");return;}
-    if(view==="vendors"&&record.forecastTreatment==="Comparison only"&&record.status==="Booked"){alert("Booked suppliers must be included in the budget.");return;}
-    if(view==="vendors")ensureBudgetCategory(record.category);
+    if(view==="vendors"&&record.forecastTreatment==="Comparison only"&&(record.status==="Booked"||(selected&&vendorScheduled(selected)>0))){alert("Booked suppliers or suppliers with outstanding scheduled payments must stay included in the budget. Resolve the payment schedule first.");return;}
+    if(view==="vendors"&&record.forecastTreatment!=="Comparison only")ensureBudgetCategory(record.category);
     if(view==="expenses"){
       record.quantity=Math.max(1,num(record.quantity)||1);
       record.unitCost=Math.max(0,num(record.unitCost));
