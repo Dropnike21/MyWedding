@@ -120,6 +120,9 @@ let guestFilter = "All";
 let remoteActive = false;
 let organizerRole = "local";
 let organizerProfile = null;
+let saveRevision=0;
+let unsavedChanges=false;
+window.addEventListener("beforeunload",event=>{if(remoteActive&&unsavedChanges){event.preventDefault();event.returnValue="";}});
 
 function setSyncState(label,bad=false) {
   const mode=document.querySelector(".planner-mode");
@@ -129,17 +132,21 @@ function setSyncState(label,bad=false) {
     mode.classList.toggle("error",bad);
   }
   if(note && remoteActive){
-    note.textContent=bad ? "Sync problem — your browser copy is still preserved." :
-      "Firebase is the primary planner database. Browser storage is only a local cache.";
+    note.textContent=bad ? "Sync problem — unsaved changes remain in this tab. Retry before closing." :
+      label==="SYNCING"?"Saving changes to Firebase…":"Firebase is the primary planner database.";
   }
 }
 
 function save() {
   if(!plannerFirestore.enabled) localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
   if(remoteActive){
+    const revision=++saveRevision;
+    unsavedChanges=true;
     setSyncState("SYNCING");
     return plannerFirestore.queue(db)
       .then(()=>{
+        if(revision!==saveRevision)return true;
+        unsavedChanges=false;
         // Private records may save before the public-safe website projection
         // is publishable. Do not mislabel that as a failed planning write.
         if (plannerFirestore.publicDetailsError) {
@@ -153,12 +160,28 @@ function save() {
       })
       .catch(error=>{
         console.error("Planner sync failed",error);
+        if(revision!==saveRevision)return false;
+        unsavedChanges=true;
         setSyncState("SYNC ERROR",true);
         alert("Firebase could not confirm that change. It is still visible in this tab, but do not refresh until a later save shows FIREBASE SYNCED.\n\n"+(error?.message||"Unknown sync error"));
         return false;
       });
   }
   return Promise.resolve(true);
+}
+function budgetIntelligence(data,forecast,paid,vendorCost,expenseCost,confirmed){
+  const budget=Math.max(0,num(data.settings.budget));
+  const allocated=(data.budgetCategories||[]).reduce((n,c)=>n+num(c.allocated),0);
+  const reserve=(data.budgetCategories||[]).filter(c=>c.name==="Contingency").reduce((n,c)=>n+Math.max(0,num(c.allocated)),0);
+  const reserveUsed=(data.vendors||[]).filter(v=>v.category==="Contingency").reduce((n,v)=>n+vendorCost(v),0)+(data.expenses||[]).filter(x=>x.category==="Contingency").reduce((n,x)=>n+expenseCost(x),0);
+  const reserveRemaining=Math.max(0,reserve-reserveUsed);
+  const firm=(data.vendors||[]).filter(v=>!v.archived&&v.status==="Booked"&&v.forecastTreatment!=="Comparison only").reduce((n,v)=>n+Math.max(0,vendorCost(v)-vendorPaid(v)),0)
+    +(data.expenses||[]).filter(x=>!x.archived&&["Ordered","Partially paid","Paid","Received"].includes(x.status)).reduce((n,x)=>n+Math.max(0,expenseCost(x)-num(x.paid)),0);
+  const outstanding=Math.max(0,forecast-paid);
+  const allocatedNames=new Set((data.budgetCategories||[]).map(c=>c.name));
+  const unallocated=(data.vendors||[]).filter(v=>!allocatedNames.has(v.category)).reduce((n,v)=>n+vendorCost(v),0)+(data.expenses||[]).filter(x=>!allocatedNames.has(x.category)).reduce((n,x)=>n+expenseCost(x),0)+orphanPaymentTotal("Paid");
+  const target=Math.max(0,num(data.settings.guestTarget));
+  return {budget,allocated,reserve,reserveUsed,reserveRemaining,headroom:budget-forecast-reserveRemaining,firm,estimated:Math.max(0,outstanding-firm),unallocated,targetCost:target?forecast/target:null,confirmedCost:confirmed>0?forecast/confirmed:null};
 }
 function active(records) { return (records || []).filter(x => !x.archived); }
 function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
@@ -829,6 +852,7 @@ function renderBudget() {
   const today=todayISO();
   const overdue=upcoming.filter(x=>x.dueDate<today);
   const funding=fundingPlan(db.settings,committed,paid,upcoming,today);
+  const insight=budgetIntelligence(db,committed,paid,vendorForecast,expenseForecast,confirmedSeats());
   const ledger=contributionTotals(db.contributions);
   const gardenGoal=Math.max(0,num(db.settings.gardenSavingsTarget));
   const gardenSaved=Math.max(0,num(db.settings.gardenSavingsSaved));
@@ -843,6 +867,7 @@ function renderBudget() {
     financeTabs("budget")+
     '<section class="planner-card"><div class="planner-card-head"><h3>Actual contribution history</h3><button data-jump="contributions">Manage ledger →</button></div><div class="planner-metrics compact">'+metric("Civil net contributions",money.format(ledger.Civil.net),"Recorded deposits less withdrawals")+metric("Garden net contributions",money.format(ledger.Garden.net),"Separate future fund")+"</div><p>Historical contributions are not the same as cash available today. Update the funding plan using your reconciled cash balance.</p></section>"+
     '<div class="planner-metrics compact">'+metric("Civil wedding budget",money.format(db.settings.budget),"Current wedding plan")+metric("Allocated",money.format(allocated),(allocated===num(db.settings.budget)?"Balanced":"Difference "+money.format(db.settings.budget-allocated)))+metric("Projected cost",money.format(committed),"Agreed costs or quotes + direct expenses")+metric("Paid",money.format(paid),"Recorded wedding spending")+metric("Remaining to pay",money.format(Math.max(0,committed-paid)),"Projected cost less paid")+metric("Budget headroom",money.format(num(db.settings.budget)-committed),"Negative means over budget")+'</div>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Budget intelligence</h3><span>Forecast analysis</span></div><div class="planner-metrics compact">'+metric("Booked / ordered balance",money.format(insight.firm),"Unpaid committed costs")+metric("Estimated balance",money.format(insight.estimated),"Unpaid costs not yet booked or ordered")+metric("Contingency remaining",money.format(insight.reserveRemaining),"Allocation less projected contingency costs")+metric("Headroom after reserve",insight.budget?money.format(insight.headroom):"Set budget","Forecast plus unused contingency")+metric("Cost per target guest",insight.targetCost===null?"Set guest target":money.format(insight.targetCost))+metric("Cost per confirmed guest",insight.confirmedCost===null?"No confirmed guests":money.format(insight.confirmedCost))+'</div>'+(insight.unallocated>0?'<p class="planner-muted">Warning: '+money.format(insight.unallocated)+' in projected costs has no matching budget category or belongs to an orphan payment. Review allocations; the overall forecast still includes it.</p>':"")+'<p class="planner-muted">Contingency is a reserve, not an extra transaction. Only the unused allocation is deducted from budget headroom.</p></section>'+
     '<section class="planner-card"><div class="planner-card-head"><h3>Civil wedding cash-flow plan</h3><span>Forecast only</span></div>'+
     '<p class="planner-muted">Enter cash currently reserved for unpaid civil-wedding costs. Monthly contributions are assumed to arrive on the first day of each future month; they are not counted as paid or saved until you update cash on hand. Undated balances are shown separately.</p>'+
     (organizerRole==="owner"||organizerRole==="local"?'<form id="civil-funding-form" class="planner-form-grid">'+
@@ -855,7 +880,7 @@ function renderBudget() {
     '<div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Month</th><th>Planned contributions</th><th>Dated payments</th><th>Projected cash</th></tr></thead><tbody>'+
     funding.rows.map(x=>'<tr><td>'+esc(x.month)+'</td><td>'+money.format(x.incoming)+'</td><td>'+money.format(x.outgoing)+'</td><td>'+money.format(x.balance)+(x.balance<0?" · Shortfall":"")+'</td></tr>').join("")+'</tbody></table></div>':
     '<p class="planner-muted">Enter current cash available to calculate funding needs. No savings amount is assumed.</p>')+'</section>'+
-    '<section class="planner-card planner-savings-card"><div class="planner-card-head"><div><span class="eyebrow">FUTURE PLAN</span><h3>Garden Wedding Fund</h3></div><button type="button" id="garden-savings-edit">Update savings</button></div>'+
+    '<section class="planner-card planner-savings-card"><div class="planner-card-head"><div><span class="eyebrow">FUTURE PLAN</span><h3>Garden Wedding Fund</h3></div>'+(organizerRole==="owner"||organizerRole==="local"?'<button type="button" id="garden-savings-edit">Update savings</button>':"")+'</div>'+
       '<p class="planner-muted">Kept separate from the civil-wedding budget so saving for the future garden celebration does not count as current wedding spending.</p>'+
       '<div class="planner-savings-values"><div><span>Saved</span><strong>'+money.format(gardenSaved)+'</strong></div><div><span>Goal</span><strong>'+(gardenGoal?money.format(gardenGoal):"Set a goal")+'</strong></div><div><span>Still needed</span><strong>'+money.format(gardenRemaining)+'</strong></div></div>'+
       '<div class="planner-progress planner-savings-progress"><i style="width:'+gardenProgress+'%"></i></div>'+
@@ -1631,9 +1656,11 @@ function applyRoleUI(role){
     signout.className="button outlined planner-compact";
     signout.textContent="Sign out";
     document.querySelector(".planner-toolbar-actions")?.appendChild(signout);
-    signout.addEventListener("click",()=>plannerFirestore.signOut());
+    signout.addEventListener("click",async()=>{if(unsavedChanges){alert("Save changes successfully before signing out. Use Retry save if needed.");return;}await plannerFirestore.signOut();});
   }
   signout.hidden=false;
+  let retry=document.getElementById("planner-retry-save");
+  if(!retry){retry=document.createElement("button");retry.type="button";retry.id="planner-retry-save";retry.className="button outlined planner-compact";retry.textContent="Retry save";document.querySelector(".planner-toolbar-actions")?.appendChild(retry);retry.addEventListener("click",async()=>{retry.disabled=true;try{await save()}finally{retry.disabled=false}})}
   const exportButton=document.getElementById("planner-export");if(exportButton){exportButton.hidden=role!=="owner";exportButton.disabled=role!=="owner";}
   const reset=document.getElementById("planner-reset");
   if(reset){
@@ -1674,6 +1701,7 @@ async function initializePlanner(){
     initialToken=null;
 
     if(!user){
+      ++saveRevision;unsavedChanges=false;
       organizerProfile=null;organizerRole="local";db=seed();localStorage.removeItem(STORAGE_KEY);
       document.getElementById("planner-signout")?.remove();
       setSyncState("SIGN-IN REQUIRED");
