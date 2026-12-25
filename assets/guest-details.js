@@ -50,8 +50,8 @@ function renderGuide(){
 }
 function configureConfirmation(){
   const mode=String(published.rsvpMode||"Both");
-  messenger.hidden=mode==="Website only";
-  form.hidden=mode==="Messenger only";
+  messenger.hidden=!invitation||mode==="Website only";
+  form.hidden=!invitation||mode==="Messenger only";
 }
 function renderPublic(){
   text("details-date",formatDate(published.date));
@@ -105,6 +105,7 @@ async function loadInvitation(){
   const response=await callGuestFunction("getInvitationDetails")({code});
   invitation=response.data||{};
   renderInvitation();
+  configureConfirmation();
   status.textContent="Private invitation verified.";
 }
 form?.addEventListener("change",event=>{
@@ -113,7 +114,7 @@ form?.addEventListener("change",event=>{
 });
 form?.addEventListener("submit",async event=>{
   event.preventDefault();
-  if(!invitation||!CODE_PATTERN.test(code))return;
+  if(!invitation||!CODE_PATTERN.test(code)||published.rsvpMode==="Messenger only")return;
   const selected=form.querySelector('input[name="rsvp"]:checked')?.value;
   if(!selected){rsvpStatus.textContent="Choose Yes, Maybe, or No.";return}
   const maxSeats=Math.max(1,Number(invitation.invitedSeats||1));
@@ -130,7 +131,7 @@ form?.addEventListener("submit",async event=>{
       :"Attendance saved: "+selected+".";
   }catch(error){
     console.error(error);
-    rsvpStatus.textContent="Attendance could not be saved. You can still confirm through Messenger if that option is available.";
+    rsvpStatus.textContent=String(error?.code||"").includes("failed-precondition")?"Website confirmation is closed. Please confirm via Messenger.":"Attendance could not be saved. Reopen your invitation and try again, or contact the couple.";
   }finally{button.disabled=false}
 });
 
@@ -142,5 +143,7 @@ renderPublic();
 startPublicWedding().catch(error=>console.warn("Could not load public wedding details:",error));
 loadInvitation().catch(error=>{
   console.error(error);
+  invitation=null;
+  configureConfirmation();
   status.textContent="We couldn't verify this private invitation. Please reopen the original invitation link.";
 });
