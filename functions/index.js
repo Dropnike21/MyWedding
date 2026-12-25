@@ -1160,6 +1160,11 @@ exports.respondToInvitation = onCall(configuration({}, false), async request => 
         Number(invitation.get("revision")) !== Number(revision))
       throw new HttpsError("permission-denied", "This code was replaced or revoked. Open the latest invitation link.");
 
+    // UI visibility is not authorization: enforce the couple's selected
+    // confirmation channel on the server as well.
+    const details=await tx.get(db.doc("publicWeddingDetails/current"));
+    if(details.get("rsvpMode")==="Messenger only")
+      throw new HttpsError("failed-precondition","Please confirm attendance through Messenger.");
     const maxSeats = Number(invitation.get("invitedSeats") || 1);
     const attending = rsvp === "Yes" ? Number(request.data?.attendingSeats) : 0;
     if (rsvp === "Yes" &&
