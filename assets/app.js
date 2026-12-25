@@ -72,7 +72,7 @@
 
   const featureModules = new Map();
   function featureUrl(file) {
-    return new URL(file + "?v=" + BUILD, assetBase).href;
+    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261225-camera2" : BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -1264,7 +1264,7 @@
       else await animateCaptureToFilm(thumbnail,number);
       camera.message.textContent=camera.session?.dataset.liveUploads==="true"
         ? "Uploading photo to the private archive…"
-        : "Moment sealed · "+cameraRemaining()+" frames left";
+        : "Photo captured. Waiting for archive confirmation…";
       document.dispatchEvent(new CustomEvent("wedding:photo-captured",{
         detail:{
           blob:photo,
@@ -2035,7 +2035,7 @@
     const frame=camera.frames.find(item=>item.localSequence===event.detail?.localSequence);
     frame?.node?.classList.add("is-upload-failed");
     updateCameraQuota();
-    if(camera.message)camera.message.textContent="Upload failed — frame not saved. Try again.";
+    if(camera.message)camera.message.textContent=event.detail?.message || "Upload failed — photo not confirmed. Try again.";
   });
   document.addEventListener("wedding:photo-synced",event=>{
     if (!camera.session || camera.session.hidden) return;
