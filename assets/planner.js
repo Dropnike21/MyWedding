@@ -8,10 +8,10 @@ const VERSION = 2;
 const root = document.getElementById("planner-workspace");
 if (!root) return;
 
-const money = new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP",maximumFractionDigits:0});
+const money = new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP",minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[ch]));
 const uid = prefix => prefix + "-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(36).slice(2));
-const todayISO = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Manila",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const todayISO = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10);
 
 const categories = [
   "Venue + catering","Photo / video","Attire","Bride attire","Groom attire","Rings",
@@ -105,6 +105,7 @@ let search = "";
 let showArchived = false;
 let recordModalOpen = false;
 let savingsModalOpen = false;
+let paymentVendorPrefill = "";
 let remoteActive = false;
 let organizerRole = "local";
 let organizerProfile = null;
@@ -572,8 +573,8 @@ function renderEntity(view) {
     const fd=new FormData(e.currentTarget), record={...(selected||defaultRecord(view))};
     schema.fields.forEach(f=>record[f[0]]=recordValue(view,f[0],fd.get(f[0])));
     if(view==="guests"){
-      record.seats=Math.max(1,num(record.seats));
-      record.confirmed=record.rsvp==="Yes"?Math.min(record.seats,Math.max(1,num(record.confirmed||record.seats))):0;
+      if(!Number.isInteger(record.seats)||record.seats<1||record.seats>30){alert("Enter 1 to 30 seats per invitation.");return;}
+      record.confirmed=record.rsvp==="Yes"?Math.min(record.seats,Math.max(1,Math.trunc(num(record.confirmed||record.seats)))):0;
     }
     if(view==="expenses"){
       record.quantity=Math.max(1,num(record.quantity)||1);
@@ -623,10 +624,11 @@ function renderEntity(view) {
   if(financeSection)bindFinanceTabs();
 }
 function renderBudget() {
-  const vendorOptions=active(db.vendors);
+  const vendorOptions=active(db.vendors).filter(v=>v.status!=="Cancelled");
   const filtered=active(db.payments).filter(p=>JSON.stringify(p).toLowerCase().includes(search.toLowerCase()));
   const selected=active(db.payments).find(p=>p.id===selectedId)||null;
-  const payment=selected||{vendorId:"",description:"",amount:0,dueDate:"",status:"Planned",paidDate:"",method:"",notes:"",archived:false};
+  const prefill=vendorOptions.find(v=>v.id===paymentVendorPrefill);
+  const payment=selected||{vendorId:prefill?.id||"",description:prefill?"Payment to "+prefill.name:"",amount:0,dueDate:"",status:"Planned",paidDate:"",method:"",notes:"",archived:false};
   const expenseOptions=active(db.expenses);
   const allocated=db.budgetCategories.reduce((s,c)=>s+num(c.allocated),0);
   const supplierCommitted=vendorCommitted(), personalCommitted=expenseCommitted();
@@ -642,7 +644,7 @@ function renderBudget() {
   root.innerHTML=header(
       "Budget & Spending",
       "One financial hub for category budgets, supplier commitments, direct expenses and payments.",
-      "<button class='button primary planner-compact' id='planner-new-payment'>+ Record payment</button>"
+      "<button class='button outlined planner-compact' data-new-view='vendors'>+ Supplier</button> <button class='button outlined planner-compact' data-new-view='expenses'>+ Direct expense</button> <button class='button primary planner-compact' id='planner-new-payment'>+ Record payment</button>"
     )+
     financeTabs("budget")+
     '<div class="planner-metrics compact">'+metric("Civil wedding budget",money.format(db.settings.budget),"Current wedding plan")+metric("Allocated",money.format(allocated),(allocated===num(db.settings.budget)?"Balanced":"Difference "+money.format(db.settings.budget-allocated)))+metric("Projected cost",money.format(committed),"Agreed costs or quotes + direct expenses")+metric("Paid",money.format(paid),"Recorded wedding spending")+metric("Remaining to pay",money.format(Math.max(0,committed-paid)),"Projected cost less paid")+metric("Budget headroom",money.format(num(db.settings.budget)-committed),"Negative means over budget")+'</div>'+
@@ -660,11 +662,15 @@ function renderBudget() {
         '<div class="planner-card-head planner-subhead"><h3>Direct expenses</h3><button data-jump="expenses">Manage expenses →</button></div><div class="planner-mini-list">'+
         (expenseOptions.length?expenseOptions.slice(0,6).map(x=>'<button data-open-view="expenses" data-open-id="'+esc(x.id)+'"><span>'+esc(x.name)+'</span><small>'+esc(x.category)+'</small><strong>'+money.format(expenseForecast(x))+'</strong></button>').join(""):'<p>No direct wedding expenses yet.</p>')+
       '</div></section></div>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Supplier balances</h3><button data-jump="vendors">Manage suppliers →</button></div>'+
+      (vendorOptions.length?'<div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Supplier</th><th>Forecast</th><th>Paid</th><th>Remaining</th><th>Not scheduled</th><th>Action</th></tr></thead><tbody>'+
+      vendorOptions.map(v=>{const forecast=vendorForecast(v),paid=vendorPaid(v),balance=Math.max(0,forecast-paid);return '<tr><td><button data-open-view="vendors" data-open-id="'+esc(v.id)+'">'+esc(v.name)+'</button></td><td>'+money.format(forecast)+'</td><td>'+money.format(paid)+'</td><td>'+money.format(balance)+'</td><td>'+money.format(Math.max(0,balance-vendorScheduled(v)))+'</td><td><button data-pay-vendor="'+esc(v.id)+'">Record payment</button></td></tr>'}).join("")+'</tbody></table></div>':empty("Add a supplier to track deposits and balances."))+
+    '</section>'+
     '<section class="planner-card"><div class="planner-card-head"><h3>Upcoming &amp; overdue payments</h3><span>'+overdue.length+' overdue · '+money.format(overdue.reduce((sum,x)=>sum+x.amount,0))+'</span></div><div class="planner-mini-list">'+
       (upcoming.length?upcoming.slice(0,10).map(x=>'<div class="planner-budget-lines"><span>'+esc(x.name)+' · '+esc(x.source)+' · '+(x.dueDate<today?"OVERDUE · ":"")+dateLabel(x.dueDate)+'</span><strong>'+money.format(x.amount)+'</strong></div>').join(""):empty("No outstanding payments with a due date."))+'</div></section>'+
     '<section class="planner-list-card planner-list-card-full planner-payments-list"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search payments" value="'+esc(search)+'" /><span>'+filtered.length+' transactions</span></div>'+
       (filtered.length?'<div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Payment</th><th>Supplier</th><th>Amount</th><th>Due</th><th>Status</th></tr></thead><tbody>'+
-      filtered.map(x=>{const v=vendorOptions.find(v=>v.id===x.vendorId);return '<tr data-payment="'+esc(x.id)+'"><td>'+esc(x.description)+'</td><td>'+esc(v?.name||"—")+'</td><td>'+money.format(x.amount)+'</td><td>'+dateLabel(x.dueDate)+'</td><td>'+statusBadge(x.status)+'</td></tr>'}).join("")+'</tbody></table></div>':empty("Use + Record payment when you are ready to add a deposit or balance."))+
+      filtered.map(x=>{const v=db.vendors.find(v=>v.id===x.vendorId);return '<tr data-payment="'+esc(x.id)+'"><td>'+esc(x.description)+'</td><td>'+esc(v?.name||"—")+'</td><td>'+money.format(x.amount)+'</td><td>'+dateLabel(x.dueDate)+'</td><td>'+statusBadge(x.status)+'</td></tr>'}).join("")+'</tbody></table></div>':empty("Use + Record payment when you are ready to add a deposit or balance."))+
     '</section>'+
     '<dialog class="planner-record-modal" id="garden-savings-modal" aria-labelledby="garden-savings-modal-title">'+
       '<section class="planner-editor-card planner-modal-card">'+
@@ -736,9 +742,13 @@ function renderBudget() {
   };
 
   const select=root.querySelector("#f-vendorId");
-  if(select){[...select.options].forEach(opt=>{const v=vendorOptions.find(v=>v.id===opt.value);if(v)opt.textContent=v.name})}
+  if(select){[...select.options].forEach(opt=>{const v=db.vendors.find(v=>v.id===opt.value);if(v)opt.textContent=v.name+(v.archived?" (archived)":v.status==="Cancelled"?" (cancelled)":"")})}
 
+  root.querySelectorAll("[data-pay-vendor]").forEach(button=>button.addEventListener("click",()=>{
+    selectedId=null;paymentVendorPrefill=button.dataset.payVendor;recordModalOpen=true;renderBudget();
+  }));
   root.querySelector("#planner-new-payment")?.addEventListener("click",()=>{
+    paymentVendorPrefill="";
     selectedId=null;
     recordModalOpen=true;
     renderBudget();
@@ -775,6 +785,7 @@ function renderBudget() {
     const fd=new FormData(e.currentTarget);
     if(num(fd.get("amount"))<=0){alert("Enter a payment amount greater than zero.");return;}
     const rec=selected||{id:uid("pay"),archived:false};
+    if(!db.vendors.some(v=>v.id===String(fd.get("vendorId")))){alert("Select a valid supplier.");return;}
     rec.vendorId=String(fd.get("vendorId"));
     rec.description=String(fd.get("description")).trim();
     rec.amount=Math.max(0,num(fd.get("amount")));
@@ -784,6 +795,7 @@ function renderBudget() {
     rec.method=String(fd.get("method")||"");
     rec.notes=String(fd.get("notes")||"").trim();
     if(!selected)db.payments.push(rec);
+    paymentVendorPrefill="";
     recordModalOpen=false;
     selectedId=null;
     save();
@@ -1203,7 +1215,7 @@ document.getElementById("planner-mobile-section")?.addEventListener("change",eve
 function updateToolbar(){
   const strong=document.querySelector(".planner-toolbar strong");
   if(strong)strong.textContent="Angela & Joseph · "+dateLabel(db.settings.date);
-  if(remoteActive) setSyncState("FIREBASE SYNCED");
+  // Only the completed Firebase write may mark the planner synced.
 }
 
 document.getElementById("planner-export").addEventListener("click",()=>{
