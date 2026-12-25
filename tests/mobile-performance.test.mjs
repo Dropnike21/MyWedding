@@ -82,7 +82,8 @@ test("homepage reduces ambient work and does not animate offscreen views on mobi
   assert.match(app,/petalCount = mobileAmbient \? 4 : 24/);
   assert.match(app,/heartCount = mobileAmbient \? 1 : 9/);
   assert.match(app,/revealObserver = motionOK && !mobilePerformance/);
-  assert.match(app,/rootMargin: mobilePerformance \? "80px 0px"/);
+  assert.match(app,/rootMargin: "0px 0px -6% 0px"/);
+  assert.match(app,/if \(revealObserver\) revealObserver\.observe\(node\)/);
   assert.match(css,/body:not\(\[data-active-view="home"\]\) \.ambient-layer/);
   assert.match(css,/\.ambient-layer\{display:none!important\}/);
 });
