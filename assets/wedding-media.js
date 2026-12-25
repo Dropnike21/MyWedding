@@ -53,7 +53,7 @@ function applySlot(slot,data){
   caption.textContent=media.caption;caption.hidden=!media.caption;
  }
  const visual=document.getElementById("guest-visual-guide");
- if(visual)visual.hidden=![...visual.querySelectorAll("[data-optional-media]")].some(x=>!x.hidden);
+ if(visual){visual.hidden=![...visual.querySelectorAll("[data-optional-media]")].some(x=>!x.hidden);const empty=document.getElementById("guest-guide-empty"),grid=document.getElementById("guest-guide-grid");if(empty&&grid)empty.hidden=!visual.hidden||Boolean(grid.children.length);}
 }
 const subscriptions=new Map();
 export function startMedia(slots){
@@ -107,14 +107,14 @@ export async function mountMediaEditor(container,slots){
  const refreshPreview=()=>{preview.hidden=!currentSource||currentSlot==="palette";if(currentSource)preview.src=currentSource;swatches.replaceChildren();if(currentSlot==="palette"){try{for(const color of paletteColors(palette.value)){const swatch=node("span",color);swatch.style.backgroundColor=color;swatch.style.color="#111";swatch.style.textShadow="0 0 3px white";swatches.append(swatch)}}catch{}}};
  async function load(){
   const token=++generation;currentSlot=picker.value;currentSource=defaultSrc(currentSlot);asset.value="keep";upload.value="";caption.value="";palette.value="";
-  const isPalette=currentSlot==="palette";assetField.hidden=isPalette;uploadField.hidden=isPalette;paletteField.hidden=!isPalette;save.disabled=true;status.textContent="Loading visual…";refreshPreview();
+  asset.disabled=false;const isPalette=currentSlot==="palette";assetField.hidden=isPalette;uploadField.hidden=isPalette;paletteField.hidden=!isPalette;save.disabled=true;status.textContent="Loading visual…";refreshPreview();
   try{const snap=await getDoc(reference(db,currentSlot));if(token!==generation)return;const data=normalizeMedia(currentSlot,snap.data());currentSource=data.src;caption.value=data.caption;palette.value=data.colors.join(", ");status.textContent="Ready. Changes are published only when you click Publish visual.";save.disabled=false;refreshPreview();}
   catch(error){if(token!==generation)return;status.textContent="Visual editing is unavailable. The updated Firebase media rules may not be deployed.";save.disabled=true;}
  }
  picker.addEventListener("change",load);
  asset.addEventListener("change",()=>{if(asset.value!=="keep"){currentSource=asset.value==="default"?defaultSrc(currentSlot):asset.value;upload.value="";refreshPreview();}});
  palette.addEventListener("input",refreshPreview);
- upload.addEventListener("change",async()=>{const token=generation;const file=upload.files?.[0];if(!file)return;save.disabled=true;status.textContent="Optimizing image…";try{const src=await compressImage(file);if(token!==generation)return;currentSource=src;asset.value="keep";refreshPreview();status.textContent="Image ready to publish.";}catch(error){if(token===generation)status.textContent=error.message||"Could not read image.";}finally{if(token===generation)save.disabled=false;}});
+ upload.addEventListener("change",async()=>{const file=upload.files?.[0];if(!file)return;const token=++generation;save.disabled=true;asset.disabled=true;status.textContent="Optimizing image…";try{const src=await compressImage(file);if(token!==generation)return;currentSource=src;asset.value="keep";refreshPreview();status.textContent="Image ready to publish.";}catch(error){if(token===generation)status.textContent=error.message||"Could not read image.";}finally{if(token===generation){save.disabled=false;asset.disabled=false;}}});
  save.addEventListener("click",async()=>{if(busy)return;busy=true;save.disabled=true;picker.disabled=true;asset.disabled=true;upload.disabled=true;palette.disabled=true;caption.disabled=true;const slot=currentSlot;try{
   const colors=slot==="palette"?paletteColors(palette.value).join(","):"";
   const src=slot==="palette"?"":currentSource;if(!validSource(src))throw Error("Choose a valid image.");
