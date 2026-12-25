@@ -848,9 +848,113 @@ exports.checkGuestSession = onCall(configuration({}, false), async request => {
  * Prepare two direct-to-Drive resumable uploads. The guest never receives the
  * Google OAuth access token; only short-lived resumable session URLs.
  */
+// A durable browser outbox may reconnect after a page is closed. Derive a
+// stable upload ID from a random capture ID and the authenticated UID.
+// Only the server can read the pending record or its resumable session URLs.
+async function beginDurablePhotoUpload(request, session, captureId) {
+  const uid=request.auth.uid;
+  const uploadId=createHash("sha256").update(uid+":"+captureId).digest("hex").slice(0,24);
+  const rawBytes=positiveInt(request.data?.rawBytes,"RAW photo size");
+  const watermarkedBytes=positiveInt(request.data?.watermarkedBytes,"watermarked photo size");
+  const meta=captureMeta(request.data||{});
+  const pendingRef=db.collection("pendingPhotoUploads").doc(uploadId);
+  const uploadRef=db.collection("photoUploads").doc(uploadId);
+  const preparationNonce=randomBytes(12).toString("hex");
+  const suffix=uploadId.slice(-10);
+  const rawName="AJ_"+session.invitationId+"_"+suffix+"_RAW.jpg";
+  const watermarkedName="AJ_"+session.invitationId+"_"+suffix+"_WATERMARKED.jpg";
+  const now=Date.now();
+  const window=await cameraWindow(session.cameraAccessEnabled);
+  const decision=await db.runTransaction(async tx=>{
+    const snap=await tx.get(pendingRef);
+    const existing=await tx.get(uploadRef);
+    if(snap.exists){
+      const p=snap.data();
+      if(p.sessionUid!==uid || p.invitationId!==session.invitationId ||
+         Number(p.revision)!==session.revision || p.captureId!==captureId ||
+         p.rawBytes!==rawBytes || p.watermarkedBytes!==watermarkedBytes)
+        throw new HttpsError("permission-denied","This capture belongs to another invitation or differs from its original data.");
+      if(existing.exists){
+        const f=existing.data();
+        if(f.sessionUid!==uid || f.invitationId!==session.invitationId ||
+           Number(f.revision)!==session.revision)
+          throw new HttpsError("permission-denied","This photograph belongs to another invitation.");
+        return {finalized:{
+          ok:true,uploadId,frameNumber:Number(f.frameNumber),
+          photosUsed:Math.max(session.photosUsed,Number(f.photosUsedAfter||0)),
+          photoLimit:session.photoLimit,
+          photosRemaining:session.photosRemaining,
+          rawFileId:f.rawFileId,watermarkedFileId:f.watermarkedFileId,
+        }};
+      }
+      if(!p.expireAt?.toMillis || p.expireAt.toMillis()<=now)
+        throw new HttpsError("failed-precondition","The saved upload session expired.");
+      if(p.status==="uploading" && p.rawUploadUrl && p.watermarkedUploadUrl)
+        return {rawUploadUrl:p.rawUploadUrl,watermarkedUploadUrl:p.watermarkedUploadUrl,resuming:true};
+      if(p.status!=="preparing")
+        throw new HttpsError("failed-precondition","This capture is no longer available for upload.");
+      if(Number(p.prepareUntil||0)>now)
+        throw new HttpsError("unavailable","This capture is still preparing. Please retry.");
+      // A previous preparation timed out before any URLs were returned.
+      // No guest can have started uploading to those abandoned sessions.
+      tx.update(pendingRef,{preparationNonce,prepareUntil:now+90000});
+      return {prepare:true};
+    }
+    if(existing.exists)throw new HttpsError("failed-precondition","Capture record is unavailable.");
+    if(!window.cameraOpen)throw new HttpsError("failed-precondition","The wedding camera is closed.");
+    if(session.photosRemaining<=0)throw new HttpsError("resource-exhausted","This invitation's film is full.");
+    tx.create(pendingRef,{
+      uploadId,captureId,sessionUid:uid,invitationId:session.invitationId,
+      revision:session.revision,partyLabel:session.partyLabel,rawBytes,watermarkedBytes,
+      ...meta,capturedAtIso:meta.clientCapturedAt&&!Number.isNaN(Date.parse(meta.clientCapturedAt))
+        ?new Date(meta.clientCapturedAt).toISOString():new Date().toISOString(),
+      status:"preparing",preparationNonce,prepareUntil:now+90000,
+      createdAt:FieldValue.serverTimestamp(),expireAt:Timestamp.fromMillis(now+24*60*60*1000),
+    });
+    return {prepare:true};
+  });
+  if(decision.finalized)return {uploadId,finalized:decision.finalized};
+  let urls=decision;
+  if(decision.prepare){
+    try{
+      const {auth}=driveServices();
+      const [rawUploadUrl,watermarkedUploadUrl]=await Promise.all([
+        createResumableDriveUpload(auth,{folderId:DRIVE_RAW_FOLDER_ID,fileName:rawName,bytes:rawBytes,uploadId,invitationId:session.invitationId,sessionUid:uid,variant:"raw"}),
+        createResumableDriveUpload(auth,{folderId:DRIVE_WATERMARKED_FOLDER_ID,fileName:watermarkedName,bytes:watermarkedBytes,uploadId,invitationId:session.invitationId,sessionUid:uid,variant:"watermarked"}),
+      ]);
+      await db.runTransaction(async tx=>{
+        const snap=await tx.get(pendingRef);
+        if(!snap.exists||snap.get("status")!=="preparing"||snap.get("preparationNonce")!==preparationNonce)
+          throw new HttpsError("unavailable","Capture preparation changed. Please retry.");
+        tx.update(pendingRef,{status:"uploading",rawUploadUrl,watermarkedUploadUrl,
+          preparationNonce:FieldValue.delete(),prepareUntil:FieldValue.delete()});
+      });
+      urls={rawUploadUrl,watermarkedUploadUrl,resuming:false};
+    }catch(error){
+      // Never delete a capture's stable record after an ambiguous failure.
+      await db.runTransaction(async tx=>{
+        const snap=await tx.get(pendingRef);
+        if(snap.exists&&snap.get("status")==="preparing"&&snap.get("preparationNonce")===preparationNonce)
+          tx.update(pendingRef,{prepareUntil:0});
+      }).catch(()=>{});
+      throw error;
+    }
+  }
+  return {uploadId,resuming:urls.resuming===true,
+    raw:{uploadUrl:urls.rawUploadUrl,fileName:rawName},
+    watermarked:{uploadUrl:urls.watermarkedUploadUrl,fileName:watermarkedName},
+    photosRemaining:session.photosRemaining};
+}
+
 exports.beginGuestPhotoUpload = onCall(driveConfiguration(), async request => {
   requireGuest(request);
   const session = await activeGuestSession(request.auth.uid);
+  if(request.data?.captureId!==undefined){
+    const captureId=String(request.data.captureId);
+    if(!/^[a-f0-9]{32}$/.test(captureId))
+      throw new HttpsError("invalid-argument","Invalid capture identifier.");
+    return beginDurablePhotoUpload(request,session,captureId);
+  }
   const window = await cameraWindow(session.cameraAccessEnabled);
   if (!window.cameraOpen)
     throw new HttpsError("failed-precondition", "The wedding camera is closed.");
@@ -1082,6 +1186,8 @@ exports.finalizeGuestPhotoUpload = onCall(driveConfiguration(), async request =>
       });
       tx.set(pendingRef, {
         status: "finalized",
+        rawUploadUrl:FieldValue.delete(),
+        watermarkedUploadUrl:FieldValue.delete(),
         finalizedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
 
@@ -1172,7 +1278,8 @@ exports.cancelGuestPhotoUpload = onCall(driveConfiguration(), async request => {
       tx.set(pendingRef,{finalizationNeedsRetry:true,lastFinalizeFailureAt:FieldValue.serverTimestamp()},{merge:true});
       return {preservePair:true};
     }
-    tx.set(pendingRef,{status:"cancelled",cancelledAt:FieldValue.serverTimestamp()},
+    tx.set(pendingRef,{status:"cancelled",rawUploadUrl:FieldValue.delete(),
+      watermarkedUploadUrl:FieldValue.delete(),cancelledAt:FieldValue.serverTimestamp()},
       {merge:true});
     return snap.data();
   });

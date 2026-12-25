@@ -72,7 +72,7 @@
 
   const featureModules = new Map();
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261225-camera4" : BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261225-camera5" : BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -1309,8 +1309,9 @@
       camera.captureSequence+=1;
       const number=camera.photosUsed+camera.localTaken;
       updateCameraQuota();
+      const captureId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
       if(thumbnail?.url){
-        camera.filmRecords.push({sequence:camera.captureSequence,number,url:thumbnail.url,orientation:thumbnail.orientation,state:"pending",progress:0});
+        camera.filmRecords.push({sequence:camera.captureSequence,captureId,number,url:thumbnail.url,orientation:thumbnail.orientation,state:"pending",progress:0});
         persistFilmPreviews();
         // Put the thumbnail straight on the film strip. Do not wait for a
         // flying animation or network transfer before releasing the shutter.
@@ -1330,6 +1331,7 @@
           watermarked:true,
           localSequence:camera.captureSequence,
           filmScope:camera.filmScope,
+          captureId,capturedAt:new Date().toISOString(),thumbnail:thumbnail?.url||"",
         }
       }));
     } catch(error) {
@@ -2068,8 +2070,24 @@
   });
   function currentFilmRecord(data) {
     if(!camera.session || camera.session.hidden || data.filmScope!==camera.filmScope)return null;
-    return camera.filmRecords.find(record=>record.sequence===data.localSequence)||null;
+    return camera.filmRecords.find(record=>data.captureId?record.captureId===data.captureId:record.sequence===data.localSequence)||null;
   }
+  document.addEventListener("wedding:photo-resumed",event=>{
+    const data=event.detail||{};
+    if(!camera.session||camera.session.hidden||data.filmScope!==camera.filmScope)return;
+    let record=currentFilmRecord(data);
+    if(record?.state==="pending"||record?.state==="saved")return;
+    camera.localTaken++;
+    if(record){record.state="pending";record.progress=0;paintFilmFrame(record);}
+    else if(typeof data.thumbnail==="string"&&data.thumbnail.startsWith("data:image/jpeg;base64,")&&data.thumbnail.length<100000){
+      camera.captureSequence++;
+      record={sequence:camera.captureSequence,captureId:data.captureId,number:camera.photosUsed+camera.localTaken,
+        url:data.thumbnail,orientation:data.orientation==="landscape"?"landscape":"portrait",state:"pending",progress:0};
+      camera.filmRecords.push(record);
+      addFilmFrame({url:record.url,orientation:record.orientation},record.number,record.sequence);
+    }
+    persistFilmPreviews();updateCameraQuota();
+  });
   document.addEventListener("wedding:photo-progress",event=>{
     const data=event.detail||{},record=currentFilmRecord(data);
     if(!record || record.state!=="pending")return;
