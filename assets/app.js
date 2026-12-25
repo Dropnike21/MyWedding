@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const BUILD = "20261225-nav2";
+  const BUILD = "20261225-visual1";
   const assetBase = new URL("./assets/", location.href);
   const loaderEl = document.getElementById("global-loader");
   const loaderTitle = document.getElementById("global-loader-title");
@@ -1703,7 +1703,7 @@
       }
       if(venueName)venueName.textContent=name || "Wedding venue";
       if(address)address.textContent=city || "Location to be confirmed";
-      if(note)note.textContent="Venue and location are published from Planning Studio.";
+      if(note)note.textContent="Please check your invitation for arrival details.";
       if(mapTitle)mapTitle.textContent=name || city || "Wedding venue";
       if(mapFrame)mapFrame.src=destinationEmbed();
       routePreviewed=false;
@@ -1738,7 +1738,7 @@
     form?.addEventListener("submit",event=>{
       event.preventDefault();
       if(!destination){
-        if(status)status.textContent="Wedding venue has not been added in Planning Studio yet.";
+        if(status)status.textContent="Wedding venue details are not available yet.";
         return;
       }
       const origin=currentOrigin();
@@ -1766,7 +1766,7 @@
         return;
       }
       if(!destination){
-        if(status)status.textContent="Wedding venue has not been added in Planning Studio yet.";
+        if(status)status.textContent="Wedding venue details are not available yet.";
         return;
       }
       useLocation.disabled=true;
@@ -1920,8 +1920,15 @@
     setupMagneticButtons();
   }
 
+  function updateOrganizerNavigation(){
+    const item=document.querySelector('[data-view="planner"]');
+    if(item)item.hidden=document.body.dataset.activeView!=="planner"&&document.body.dataset.organizerAuthorized!=="true";
+    const system=document.querySelector('[data-view="system"]');if(system)system.hidden=true;
+  }
+  document.addEventListener("wedding:organizer-access",event=>{document.body.dataset.organizerAuthorized=String(event.detail?.authorized===true);updateOrganizerNavigation();});
   function applyView(view) {
     document.body.dataset.activeView = view;
+    updateOrganizerNavigation();
     if (view !== "home" && typeof closeHomeMusic === "function") closeHomeMusic();
     if (view !== "camera") {
       document.dispatchEvent(new CustomEvent("wedding:camera-exit-request"));
@@ -2074,6 +2081,7 @@
   // protected Firebase Cloud Functions and owner-managed camera access.
   // Date, weekday, countdown and venue are read from the public-safe
   // Firebase projection, never from the private organizer document.
+  import(featureUrl("wedding-media.js")).then(m=>m.startMedia(m.HOME_SLOTS)).catch(error=>console.warn("Website visuals unavailable:",error));
   import(featureUrl("public-wedding.js"))
     .then(module=>module.start())
     .catch(error=>console.warn("Public wedding details unavailable:",error));
