@@ -358,6 +358,36 @@ async function verifiedDriveFile(auth, fileId, expected) {
     };
     const failed = Object.keys(checks).filter(key => !checks[key]);
     if (!failed.length) return file;
+    // The direct metadata response can disagree with Drive's folder index.
+    // Only when every other check passed, independently prove membership
+    // using a server-side query scoped to the exact expected folder and
+    // private upload properties. Never trust a browser-supplied folder.
+    if (failed.length === 1 && failed[0] === "parent") {
+      const q = "trashed = false and '" + expected.folderId +
+        "' in parents and appProperties has { key='uploadId' and value='" +
+        expected.uploadId + "' } and appProperties has { key='variant' and value='" +
+        expected.variant + "' }";
+      const queryUrl = "https://www.googleapis.com/drive/v3/files?spaces=drive&pageSize=10&fields=" +
+        encodeURIComponent("nextPageToken,files(id)") + "&q=" + encodeURIComponent(q);
+      const membership = await fetch(queryUrl,{
+        headers:{Authorization:"Bearer "+token,Accept:"application/json"},
+        signal:AbortSignal.timeout(8000),
+      });
+      if(membership.ok){
+        const listed=await membership.json();
+        if(!listed.nextPageToken && Array.isArray(listed.files) &&
+           listed.files.length===1 && listed.files[0].id===fileId){
+          console.info("Drive photo verified by folder membership query",{variant:expected.variant});
+          return file;
+        }
+        console.warn("Drive folder membership not confirmed",{
+          variant:expected.variant,matchCount:Array.isArray(listed.files)?listed.files.length:0,
+          paginated:Boolean(listed.nextPageToken),
+        });
+      }else{
+        console.warn("Drive folder membership request rejected",{variant:expected.variant,status:membership.status});
+      }
+    }
     // Log only the names of failed checks, never credentials, IDs or metadata values.
     console.warn("Drive photo verification mismatch", {
       variant:expected.variant,attempt:attempt+1,failed,

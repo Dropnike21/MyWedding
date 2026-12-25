@@ -14,7 +14,12 @@ function lookup(files,record=file){
  const fn=runInNewContext(verifyHelper+serverHelper+"\nrecoverDriveReceipt",{
   HttpsError,setTimeout:fn=>fn(),AbortSignal:{timeout:()=>undefined},console:{warn:()=>{}},
   oauthAccessToken:async()=> "test-token",
-  fetch:async(url,options)=>{assert.match(url,/drive\/v3\/files\/file1\?fields=/);assert.equal(options.headers.Authorization,"Bearer test-token");return {ok:true,json:async()=>record};}
+  fetch:async(url,options)=>{
+   assert.equal(options.headers.Authorization,"Bearer test-token");
+   if(url.includes("/drive/v3/files?"))return {ok:true,json:async()=>({files:[]})};
+   assert.match(url,/drive\/v3\/files\/file1\?fields=/);
+   return {ok:true,json:async()=>record};
+  }
  });
  return fn({files:{list:async()=>({data:{files}})}},{},expected);
 }
@@ -63,4 +68,34 @@ test("complete photo pairs are preserved when the client requests cancellation",
  assert.match(body,/snap.get\("sessionUid"\)!==request.auth.uid/);
  assert.match(body,/finalizationNeedsRetry:true/);
  assert.ok(body.indexOf("if(pending.preservePair)")<body.indexOf("await safeDeleteDriveFile"));
+});
+
+test("folder-only mismatch can be resolved by an exact authenticated Drive membership query",async()=>{
+ let queries=0;
+ const run=async({listed={files:[{id:"file1"}]},candidate={...file,parents:[]}}={})=>{
+   const fn=runInNewContext(verifyHelper+"\nverifiedDriveFile",{
+    HttpsError,setTimeout:fn=>fn(),AbortSignal:{timeout:()=>undefined},
+    console:{warn:()=>{},info:()=>{}},oauthAccessToken:async()=> "test-token",
+    fetch:async(url,options)=>{
+      assert.equal(options.headers.Authorization,"Bearer test-token");
+      if(url.includes("/drive/v3/files?")){
+        queries++;
+        const q=new URL(url).searchParams.get("q");
+        assert.ok(q.includes("'rawfolder' in parents"));
+        assert.ok(q.includes(expected.uploadId));assert.ok(q.includes("value='raw'"));
+        return {ok:true,json:async()=>listed};
+      }
+      return {ok:true,json:async()=>candidate};
+    }
+   });
+   return fn({},"file1",expected);
+ };
+ assert.equal((await run()).id,"file1");assert.equal(queries,1);
+ await assert.rejects(run({listed:{files:[]}}),/verification failed/);
+ await assert.rejects(run({listed:{files:[{id:"other"}]}}),/verification failed/);
+ await assert.rejects(run({listed:{files:[{id:"file1"},{id:"other"}]}}),/verification failed/);
+ await assert.rejects(run({listed:{files:[{id:"file1"}],nextPageToken:"more"}}),/verification failed/);
+ const before=queries;
+ await assert.rejects(run({candidate:{...file,parents:[],size:"99"}}),/verification failed/);
+ assert.equal(queries,before);
 });
