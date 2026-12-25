@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#f7f2e8" />
   <title>Guest Details · Angela & Joseph</title>
   <link rel="stylesheet" href="./assets/guest-details.css?v=20261119-guestdetails1" />
-  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
+  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-visual1" />
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-visual1" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
 </head>
@@ -17,7 +18,7 @@
         <span>A <em>&amp;</em> J</span>
         <small>THE WEDDING JOURNAL</small>
       </a>
-      <figure class="wedding-details-portrait"><img src="./assets/photos/guest-details.webp" alt="Angela and Joseph smiling at each other" width="1400" height="933" decoding="async" /></figure>
+      <figure class="wedding-details-portrait"><img src="./assets/photos/guest-details.webp" data-media-slot="guideCover" alt="Angela and Joseph smiling at each other" width="1400" height="933" decoding="async" /></figure>
       <span class="guest-details-kicker">PRIVATE GUEST GUIDE</span>
       <h1>Everything you need<br><em>for our day.</em></h1>
       <p id="guest-details-party">Verifying your invitation…</p>
@@ -44,6 +45,14 @@
         <span>02</span>
         <div><small>BEFORE YOU GO</small><h2 id="guest-guide-title">Guest guide</h2></div>
       </div>
+      <section id="guest-visual-guide" class="guest-visual-guide" hidden aria-label="Attire inspiration and color palette">
+        <div class="guest-visual-heading"><small>WHAT TO WEAR</small><h3>Dress for the celebration</h3><p>Use these references alongside the dress code below.</p></div>
+        <div class="guest-attire-grid">
+          <figure data-optional-media hidden><img data-media-slot="attire1" alt="Attire reference one" loading="lazy" decoding="async" /><figcaption data-media-caption="attire1" hidden></figcaption></figure>
+          <figure data-optional-media hidden><img data-media-slot="attire2" alt="Attire reference two" loading="lazy" decoding="async" /><figcaption data-media-caption="attire2" hidden></figcaption></figure>
+        </div>
+        <div class="guest-palette" data-optional-media hidden><h4>Our wedding colors</h4><div class="wedding-palette-grid" data-media-slot="palette"></div><p data-media-caption="palette" hidden></p></div>
+      </section>
       <div class="guest-guide-grid" id="guest-guide-grid"></div>
       <p class="guest-guide-empty" id="guest-guide-empty">More guest instructions will appear here once they are finalized.</p>
     </section>
@@ -81,10 +90,10 @@
       <span>WHEN THE MOMENT ARRIVES</span>
       <h2>Your invitation is also<br><em>your camera pass.</em></h2>
       <p>Return to the private invitation whenever you're ready to capture wedding-day memories.</p>
-      <a class="guest-camera-link" id="guest-details-camera-link" href="./index.html#camera">Open wedding camera →</a>
+      <a class="guest-camera-link" id="guest-details-camera-link" hidden href="./index.html#camera">Open wedding camera →</a>
     </section>
   </main>
 
-  <script type="module" src="./assets/guest-details.js?v=20261225-wedding5"></script>
+  <script type="module" src="./assets/guest-details.js?v=20261225-visual1"></script>
 </body>
 </html>
