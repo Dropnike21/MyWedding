@@ -169,6 +169,16 @@ export class PlannerFirestoreStore {
     return data;
   }
 
+  async refreshGuests() {
+    if(!this.user||!this.shadow||!this.db)throw new Error("Organizer sign-in required.");
+    await this.pending;
+    const snap=await getDocs(collection(this.db,"weddings",WEDDING_ID,"guests"));
+    const guests=snap.docs.map(x=>({id:x.id,...x.data()}))
+      .map(({createdAt,updatedAt,...rest})=>rest).filter(record=>record.cleared!==true);
+    this.shadow.guests=structuredClone(guests);
+    return guests;
+  }
+
   publicProjection(settings) {
     const date=String(settings?.date || "").trim();
     if (date && !/^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(date))
@@ -329,7 +339,7 @@ export class PlannerFirestoreStore {
     if (stable(data.settings) !== stable(this.shadow.settings)) {
       if (this.role !== "owner") throw new Error("Only the owner can edit event setup.");
       batch.set(doc(this.db,"weddings",WEDDING_ID), {
-        settings:sanitize(data.settings), version:data.version, updatedAt:serverTimestamp()
+        settings:sanitize(Object.fromEntries(Object.entries(data.settings).filter(([key,value])=>stable(value)!==stable(this.shadow.settings[key])))), version:data.version, updatedAt:serverTimestamp()
       }, {merge:true});
       changed.push("settings");
     }
@@ -364,7 +374,10 @@ export class PlannerFirestoreStore {
     this.shadow = structuredClone(data);
     if (changed.includes("settings") && this.role === "owner") {
       try {
-        await this.publishPublicDetails(data.settings);
+        // Read the merged authoritative settings before publishing: another
+        // organizer may have edited a different setting since this tab loaded.
+        const current=await getDoc(doc(this.db,"weddings",WEDDING_ID));
+        await this.publishPublicDetails(current.data()?.settings||data.settings);
       } catch(error) {
         this.publicDetailsError=error;
         console.warn("Planner saved, but public date/venue has not published:",error?.code || error);
