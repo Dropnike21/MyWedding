@@ -14,7 +14,7 @@ const DEFAULT_OWNER_EMAILS = new Set([
   "josephsixson@mcstayuman.edu.ph",
   "nungaygela@gmail.com",
 ]);
-const COLLECTIONS = ["guests","vendors","expenses","payments","tasks","timeline","decisions","team","budgetCategories"];
+const COLLECTIONS = ["guests","vendors","expenses","payments","tasks","timeline","decisions","team","budgetCategories","contributions","tables"];
 
 function sanitize(value) {
   if (Array.isArray(value)) return value.map(sanitize);
@@ -129,11 +129,11 @@ export class PlannerFirestoreStore {
       version: seedData.version,
       settings: { ...seedData.settings, ...(base.settings||{}) },
       guests: [], vendors: [], expenses: [], payments: [], tasks: [], timeline: [], decisions: [], team: [],
-      budgetCategories: []
+      budgetCategories: [], contributions: [], tables: []
     };
 
     const collectionSnaps = await Promise.all(
-      COLLECTIONS.map(name =>
+      COLLECTIONS.filter(name=>name!=="contributions"||this.role!=="coordinator").map(name =>
         getDocs(collection(this.db,"weddings",WEDDING_ID,name))
           .then(snap => [name,snap])
           .catch(error => {
@@ -318,8 +318,8 @@ export class PlannerFirestoreStore {
 
   canWriteSection(name) {
     if (this.role === "owner") return true;
-    if (this.role === "coordinator") return ["guests","vendors","expenses","tasks","timeline","decisions","team"].includes(name);
-    if (this.role === "finance") return ["vendors","expenses","payments","budgetCategories"].includes(name);
+    if (this.role === "coordinator") return ["guests","vendors","expenses","tasks","timeline","decisions","team","tables"].includes(name);
+    if (this.role === "finance") return ["vendors","expenses","payments","budgetCategories","contributions"].includes(name);
     return false;
   }
 

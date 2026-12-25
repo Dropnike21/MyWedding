@@ -151,6 +151,18 @@ service cloud.firestore {
         allow delete: if isOwner();
       }
 
+      match /contributions/{recordId} {
+        allow read: if canFinance();
+        allow create, update: if canFinance();
+        allow delete: if isOwner();
+      }
+
+      match /tables/{recordId} {
+        allow read: if canReadPlanning();
+        allow create, update: if canOperate();
+        allow delete: if isOwner();
+      }
+
       match /budgetCategories/{recordId} {
         allow read: if canReadPlanning();
         allow create, update: if canFinance();
