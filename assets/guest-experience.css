@@ -1,0 +1,33 @@
+/* Guest-facing navigation and invitation polish. */
+.main-nav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.main-nav button[hidden]{display:none!important}
+.guest-invite-details-link{display:flex!important;justify-content:center;min-height:48px}
+.guest-invite-details-link[hidden]{display:none!important}
+.guest-invite-pass summary{cursor:pointer;font-size:.85rem;font-weight:700;list-style-position:inside}
+.guest-invite-pass:not([open])>strong,.guest-invite-pass:not([open])>small,.guest-invite-pass:not([open])>span{display:none}
+.guest-invite-card .guest-invite-continue{margin-top:12px}
+.guest-invite-card .wedding-invitation-portrait{width:min(100%,245px);aspect-ratio:4/5}
+.guest-details-portrait{width:min(100%,480px)}
+@media(max-width:820px),(max-width:1100px) and (pointer:coarse){.main-nav{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}}
+
+/* Visual guide and editable image placements */
+.wedding-media-editor{display:grid;gap:12px;margin-top:18px;max-width:100%;min-width:0}
+.wedding-media-editor h3,.wedding-media-editor p{margin:0}
+.wedding-media-field{display:grid;gap:6px;font-size:.85rem;font-weight:600;min-width:0}
+.wedding-media-field input,.wedding-media-field select{width:100%;min-width:0;max-width:100%;font:inherit;padding:11px;border:1px solid #bfc7c5;border-radius:8px;background:#fff;color:#263b35}
+.wedding-media-preview{display:block;max-width:100%;width:min(420px,100%);max-height:340px;object-fit:contain;object-position:left center;border-radius:8px;background:#f2efea}
+.wedding-media-editor .button{justify-self:start}
+.guest-visual-guide{padding:clamp(14px,3vw,26px);margin:16px 0 24px;border:1px solid #d9d8cb;border-radius:14px;background:#fffdf8;color:#34453e}
+.guest-visual-heading h3{font:normal clamp(23px,4vw,32px)/1.15 Georgia,serif;margin:6px 0}
+.guest-visual-heading p{margin:8px 0 16px;font-size:.9rem;line-height:1.6}
+.guest-attire-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.guest-attire-grid figure{min-width:0;margin:0}
+.guest-attire-grid img{width:100%;height:auto;display:block;max-height:420px;object-fit:contain;background:#f1efe9;border-radius:8px}
+.guest-attire-grid figcaption{font-size:.8rem;line-height:1.5;padding:7px 0;overflow-wrap:anywhere}
+.guest-palette{margin-top:20px}.guest-palette h4{margin:0 0 10px}
+.wedding-palette-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:8px;max-width:560px}
+.wedding-swatch{min-width:0;text-align:center}.wedding-swatch>span,.wedding-palette-grid>span{display:block;height:54px;border:1px solid rgba(0,0,0,.14);border-radius:8px}
+.wedding-swatch small{display:block;font:11px/1.5 monospace;margin-top:4px}
+.wedding-palette-grid>span{padding:7px;font:11px monospace}
+.guest-visual-guide[hidden],.guest-visual-guide [hidden],.wedding-media-editor [hidden],.guest-camera-link[hidden]{display:none!important}
+@media(max-width:420px){.guest-attire-grid{grid-template-columns:1fr}.wedding-media-editor .button{width:100%}}
