@@ -88,6 +88,18 @@ async function uploadBlobToDrive(uploadUrl, blob) {
   return data;
 }
 
+async function uploadWithReceipt(uploadUrl, blob, uploadId, variant, expectedUid) {
+  try {
+    return await uploadBlobToDrive(uploadUrl, blob);
+  } catch {
+    // Do not resend bytes or count a frame just because a browser PUT failed.
+    // A server-side lookup can prove that the original transfer completed.
+    const receipt = await callUploadFunction("confirmGuestPhotoVariant", {uploadId, variant}, expectedUid);
+    if (!receipt?.id) throw new Error("Drive receipt unavailable.");
+    return receipt;
+  }
+}
+
 async function callUploadFunction(name, data, expectedUid) {
   // Never create a fresh anonymous identity during an in-flight photo upload.
   // The backend binds the pending upload to the verified guest UID.
@@ -158,12 +170,12 @@ async function uploadCapturedPhoto(detail, session) {
 
     stage = "raw";
     window.WeddingUI?.update(loader, "Uploading clean original…", "RAW copy → private wedding Drive.");
-    const raw = await uploadBlobToDrive(begin.raw.uploadUrl, detail.rawBlob);
+    const raw = await uploadWithReceipt(begin.raw.uploadUrl, detail.rawBlob, uploadId, "raw", expectedUid);
     rawFileId = raw.id;
 
     stage = "watermarked";
     window.WeddingUI?.update(loader, "Uploading wedding copy…", "Filtered and watermarked copy → private wedding Drive.");
-    const watermarked = await uploadBlobToDrive(begin.watermarked.uploadUrl, detail.blob);
+    const watermarked = await uploadWithReceipt(begin.watermarked.uploadUrl, detail.blob, uploadId, "watermarked", expectedUid);
     watermarkedFileId = watermarked.id;
 
     stage = "finalization";

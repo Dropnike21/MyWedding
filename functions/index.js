@@ -294,6 +294,8 @@ async function createResumableDriveUpload(auth, {
       headers: {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json; charset=UTF-8",
+        // The resumable session is created server-side but used by the wedding site.
+        Origin: "https://dropnike21.github.io",
         "X-Upload-Content-Type": "image/jpeg",
         "X-Upload-Content-Length": String(bytes),
       },
@@ -336,7 +338,8 @@ async function verifiedDriveFile(drive, fileId, expected) {
     props.uploadId !== expected.uploadId ||
     props.invitationId !== expected.invitationId ||
     props.sessionUid !== expected.sessionUid ||
-    props.variant !== expected.variant
+    props.variant !== expected.variant ||
+    (expected.bytes !== undefined && Number(file.size) !== Number(expected.bytes))
   ) {
     throw new HttpsError("permission-denied", "Uploaded file verification failed.");
   }
@@ -865,6 +868,61 @@ exports.beginGuestPhotoUpload = onCall(driveConfiguration(), async request => {
 });
 
 /**
+ * A Drive PUT can complete even when the browser cannot read the response.
+ * Recover the receipt by searching for the server-assigned upload ID, then
+ * verify its parent, private metadata, owner session and exact JPEG size.
+ */
+async function recoverDriveReceipt(drive, expected) {
+  const query = "trashed = false and '" + expected.folderId +
+    "' in parents and appProperties has { key='uploadId' and value='" +
+    expected.uploadId + "' } and appProperties has { key='variant' and value='" +
+    expected.variant + "' }";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await drive.files.list({
+      q: query,
+      spaces: "drive",
+      fields: "nextPageToken,files(id)",
+      pageSize: 10,
+    });
+    const files = response.data.files || [];
+    if (response.data.nextPageToken || files.length > 1)
+      throw new HttpsError("failed-precondition", "Multiple files match this photo receipt.");
+    if (files.length === 1)
+      return verifiedDriveFile(drive, files[0].id, expected);
+    if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
+  }
+  throw new HttpsError("not-found", "The uploaded photo is not yet confirmed in Drive.");
+}
+
+exports.confirmGuestPhotoVariant = onCall(driveConfiguration(), async request => {
+  requireGuest(request);
+  const uploadId = String(request.data?.uploadId || "");
+  const variant = request.data?.variant;
+  if (!/^[a-f0-9]{24}$/.test(uploadId) || !["raw","watermarked"].includes(variant))
+    throw new HttpsError("invalid-argument", "Invalid photo receipt.");
+  const snapshot = await db.collection("pendingPhotoUploads").doc(uploadId).get();
+  if (!snapshot.exists) throw new HttpsError("not-found", "Photo upload session unavailable.");
+  const pending = snapshot.data();
+  if (pending.sessionUid !== request.auth.uid)
+    throw new HttpsError("permission-denied", "This upload belongs to another session.");
+  if (pending.status !== "uploading" || !pending.expireAt?.toMillis || pending.expireAt.toMillis() <= Date.now())
+    throw new HttpsError("failed-precondition", "This photo upload session is no longer active.");
+  const session = await activeGuestSession(request.auth.uid);
+  if (session.invitationId !== pending.invitationId || session.revision !== Number(pending.revision))
+    throw new HttpsError("permission-denied", "The invitation changed during uploading.");
+  const { drive } = driveServices();
+  const file = await recoverDriveReceipt(drive, {
+    folderId: variant === "raw" ? DRIVE_RAW_FOLDER_ID : DRIVE_WATERMARKED_FOLDER_ID,
+    uploadId,
+    invitationId: pending.invitationId,
+    sessionUid: request.auth.uid,
+    variant,
+    bytes: positiveInt(variant === "raw" ? pending.rawBytes : pending.watermarkedBytes, "photo size"),
+  });
+  return { id: file.id };
+});
+
+/**
  * Verify the uploaded Drive files, atomically consume one invitation frame,
  * then append a read-only audit row to the Google Sheet.
  */
@@ -897,6 +955,7 @@ exports.finalizeGuestPhotoUpload = onCall(driveConfiguration(), async request =>
       invitationId: pending.invitationId,
       sessionUid: request.auth.uid,
       variant: "raw",
+      bytes: positiveInt(pending.rawBytes, "RAW photo size"),
     }),
     verifiedDriveFile(drive, watermarkedFileId, {
       folderId: DRIVE_WATERMARKED_FOLDER_ID,
@@ -904,6 +963,7 @@ exports.finalizeGuestPhotoUpload = onCall(driveConfiguration(), async request =>
       invitationId: pending.invitationId,
       sessionUid: request.auth.uid,
       variant: "watermarked",
+      bytes: positiveInt(pending.watermarkedBytes, "wedding photo size"),
     }),
   ]);
 
