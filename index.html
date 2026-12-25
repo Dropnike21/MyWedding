@@ -21,7 +21,8 @@
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
   <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-nav2" />
-  <script src="./assets/app.js?v=20261225-nav2" defer></script>
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-visual1" />
+  <script src="./assets/app.js?v=20261225-visual1" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -39,9 +40,9 @@
     <a class="brand" href="#home" aria-label="Angela and Joseph, home"><span class="brand-mark">A<span>&</span>J</span><span class="brand-word">THE WEDDING JOURNAL</span></a>
     <nav aria-label="Main navigation" class="main-nav">
       <button type="button" data-view="home" aria-current="page" aria-label="Home"><span class="nav-full-label">Home</span><span class="nav-mobile-label" aria-hidden="true">Home</span></button>
-      <button type="button" data-view="planner" aria-label="Planning Studio"><span class="nav-full-label">Planning Studio</span><span class="nav-mobile-label" aria-hidden="true">Planner</span></button>
-      <button type="button" data-view="camera" aria-label="Guest Camera"><span class="nav-full-label">Guest Camera</span><span class="nav-mobile-label" aria-hidden="true">Camera</span></button>
-      <button type="button" data-view="system" aria-label="How It Works"><span class="nav-full-label">How It Works</span><span class="nav-mobile-label" aria-hidden="true">Guide</span></button>
+      <button type="button" data-view="planner" hidden aria-label="Planning Studio"><span class="nav-full-label">Planning Studio</span><span class="nav-mobile-label" aria-hidden="true">Planner</span></button>
+      <button type="button" data-view="camera" aria-label="Invitation and wedding camera"><span class="nav-full-label">Your invitation</span><span class="nav-mobile-label" aria-hidden="true">Invitation</span></button>
+      <button type="button" data-view="system" hidden aria-label="How It Works"><span class="nav-full-label">How It Works</span><span class="nav-mobile-label" aria-hidden="true">Guide</span></button>
     </nav>
     <span class="build-state"><span class="live-dot"></span> PRIVATE WEDDING SITE</span>
   </header>
@@ -58,20 +59,20 @@
           <div class="overline"><span class="divider-line"></span> OUR WEDDING · OUR STORY</div>
           <h1 id="home-heading">Angela <span class="amp">&</span><br /><em>Joseph</em></h1>
           <p class="hero-subline">One beautiful day.<br />A thousand little moments.</p>
-          <p class="hero-intro">A special place to plan the celebration, welcome our guests, and preserve the memories we'll make together.</p>
+          <p class="hero-intro">We are so glad to share this celebration with you. Discover our story, wedding details and the memories we will make together.</p>
           <div class="button-row">
-            <button class="button primary" type="button" data-go="camera">Explore the photo experience <span aria-hidden="true">↗</span></button>
-            <button class="button subtle" type="button" data-go="planner">See the planning studio <span aria-hidden="true">→</span></button>
+            <button class="button primary" type="button" data-go="camera">Open your invitation <span aria-hidden="true">↗</span></button>
+
           </div>
-          <p class="hero-note">Private guest invitation links, Messenger attendance confirmations and wedding-camera access are managed through Wedding Studio.</p>
+          <p class="hero-note">Have your invitation link or private code ready to view your guest details and access the wedding camera.</p>
         </div>
         <div class="hero-art wedding-portrait-hero">
           <div class="art-ring ring-a"></div><div class="art-ring ring-b"></div>
           <div class="flower flower-one">✳</div><div class="flower flower-two">✻</div>
           <div class="photo-card">
             <picture class="photo-sky wedding-hero-picture">
-              <source media="(max-width: 700px)" srcset="./assets/photos/hero-mobile.webp" width="1200" height="1800" />
-              <img src="./assets/photos/hero-desktop.webp" alt="Angela and Joseph standing together in their formal wedding attire" width="1800" height="1200" fetchpriority="high" decoding="async" />
+              <source media="(max-width: 700px)" srcset="./assets/photos/hero-mobile.webp" data-media-slot="heroMobile" width="1200" height="1800" />
+              <img src="./assets/photos/hero-desktop.webp" data-media-slot="heroDesktop" alt="Angela and Joseph standing together in their formal wedding attire" width="1800" height="1200" fetchpriority="high" decoding="async" />
             </picture>
             <div class="photo-caption">THE BEGINNING OF ALWAYS <span>✦</span></div>
           </div>
@@ -89,8 +90,8 @@
       <section class="wedding-story" aria-labelledby="wedding-story-title">
         <div class="wedding-story-heading"><span class="eyebrow">OUR STORY</span><h2 id="wedding-story-title">Together, <em>in every moment.</em></h2><p>From everyday laughter to the moments we will remember forever.</p></div>
         <div class="wedding-story-grid">
-          <figure><img src="./assets/photos/our-story-casual.webp" alt="Angela and Joseph smiling in casual black outfits" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE LITTLE MOMENTS</figcaption></figure>
-          <figure><img src="./assets/photos/our-story-formal.webp" alt="Angela and Joseph holding hands in their wedding attire" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE BEGINNING OF ALWAYS</figcaption></figure>
+          <figure><img src="./assets/photos/our-story-casual.webp" data-media-slot="storyCasual" alt="Angela and Joseph smiling in casual black outfits" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE LITTLE MOMENTS</figcaption></figure>
+          <figure><img src="./assets/photos/our-story-formal.webp" data-media-slot="storyFormal" alt="Angela and Joseph holding hands in their wedding attire" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE BEGINNING OF ALWAYS</figcaption></figure>
         </div>
       </section>
       <aside class="home-music-card reveal" id="home-music-card" aria-label="Wedding song">
@@ -111,7 +112,7 @@
           <span class="eyebrow">GETTING THERE</span>
           <h2 id="venue-heading">Find your way to<br><em id="venue-name">the wedding venue.</em></h2>
           <p id="venue-address">Location to be confirmed</p>
-          <p class="venue-note" id="venue-note">Venue details are managed from Planning Studio.</p>
+          <p class="venue-note" id="venue-note">Please check your invitation for arrival details.</p>
 
           <form class="venue-route-form" id="venue-route-form">
             <label for="venue-origin">Where are you coming from?</label>
@@ -145,16 +146,16 @@
       <section class="wedding-gallery" aria-labelledby="wedding-gallery-title">
         <div class="wedding-story-heading"><span class="eyebrow">A FEW OF OUR FAVORITES</span><h2 id="wedding-gallery-title">Captured <em>together.</em></h2></div>
         <div class="wedding-gallery-grid">
-          <figure><img src="./assets/photos/gallery-formal.webp" alt="The couple seated together in a bright studio" width="1400" height="933" loading="lazy" decoding="async" /></figure>
-          <figure><img src="./assets/photos/gallery-casual.webp" alt="Angela and Joseph embracing in casual attire" width="1000" height="1500" loading="lazy" decoding="async" /></figure>
-          <figure><img src="./assets/photos/gallery-editorial.webp" alt="The couple seated in a dramatic circle of light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
-          <figure><img src="./assets/photos/gallery-romance.webp" alt="Angela and Joseph sharing an embrace in warm studio light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-formal.webp" data-media-slot="gallery1" alt="The couple seated together in a bright studio" width="1400" height="933" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-casual.webp" data-media-slot="gallery2" alt="Angela and Joseph embracing in casual attire" width="1000" height="1500" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-editorial.webp" data-media-slot="gallery3" alt="The couple seated in a dramatic circle of light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-romance.webp" data-media-slot="gallery4" alt="Angela and Joseph sharing an embrace in warm studio light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
         </div>
       </section>
       <div class="intro-strip">
         <div class="intro-number">01 / 03</div>
-        <div><h2>Made for the moments that matter.</h2><p>Behind the celebration is a thoughtful planning space. On the day itself, guests will have a simple camera experience and an exciting photo reveal.</p></div>
-        <button class="text-link" type="button" data-go="system">Explore the experience <span>↗</span></button>
+        <div><h2>Made for the moments that matter.</h2><p>On our wedding day, use your private invitation to capture the little moments and celebrate with us.</p></div>
+        <button class="text-link" type="button" data-go="camera">Your invitation &amp; camera <span>↗</span></button>
       </div>
     </section>
 
@@ -236,7 +237,7 @@
           <div class="guest-invite-card">
             <span class="guest-invite-crest" aria-hidden="true">A <em>&amp;</em> J</span>
             <span class="guest-invite-eyebrow" id="guest-invitation-mode">YOU'RE INVITED</span>
-            <figure class="wedding-invitation-portrait"><img src="./assets/photos/invitation-cover.webp" alt="Angela holding white flowers as Joseph leans toward her" width="1200" height="1800" loading="lazy" decoding="async" /></figure>
+            <figure class="wedding-invitation-portrait"><img src="./assets/photos/invitation-cover.webp" data-media-slot="invitationCover" alt="Angela holding white flowers as Joseph leans toward her" width="1200" height="1800" loading="lazy" decoding="async" /></figure>
             <h2 id="guest-invitation-title">A day to remember,<br /><em>together.</em></h2>
             <p class="guest-invite-couple">Angela &amp; Joseph</p>
             <div class="guest-invite-rule" aria-hidden="true"></div>
@@ -244,16 +245,16 @@
             <p class="guest-invite-small" id="guest-invitation-date-note">Ceremony to be confirmed</p>
             <p class="guest-invite-venue" id="guest-invitation-venue">Venue to be confirmed</p>
             <p class="guest-invite-recipient" id="guest-invitation-recipient">To our invited guests</p>
-            <p class="guest-invite-message" id="guest-invitation-message">Your private invitation is ready. Open the guest details page for attire, what to bring, venue instructions and attendance confirmation.</p>
+            <p class="guest-invite-message" id="guest-invitation-message">We would love to celebrate with you. View your guest guide and confirm your attendance, then use your invitation for our wedding camera.</p>
             <p class="guest-invite-seat-summary" id="guest-invitation-seat-summary">Reserved seats will appear here.</p>
             <p class="guest-invite-small" id="guest-invitation-rsvp-deadline" hidden></p>
-            <a class="button outlined guest-invite-details-link" id="guest-invitation-details-link" target="_blank" rel="noopener noreferrer">View guest details &amp; attendance</a>
-            <div class="guest-invite-pass">
+            <a class="button outlined guest-invite-details-link" id="guest-invitation-details-link" hidden>View guest guide &amp; RSVP</a>
+            <details class="guest-invite-pass"><summary>View your private camera code</summary>
               <span>YOUR PRIVATE CAMERA PASS</span>
               <strong id="guest-invitation-code">••••-••••</strong>
-              <small>This private code belongs to this invitation and its seat allotment.</small>
-            </div>
-            <button type="button" class="button primary guest-invite-continue" id="guest-invitation-continue">Open your wedding camera</button>
+              <small>Keep this code private.</small>
+            </details>
+            <button type="button" class="button primary guest-invite-continue" id="guest-invitation-continue" disabled>Open wedding camera</button>
             <button type="button" class="guest-invite-enter-manually" id="guest-invitation-enter-code">Enter a different code</button>
             <p id="guest-invitation-status" role="status" aria-live="polite"></p>
           </div>
