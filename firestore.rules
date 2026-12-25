@@ -64,6 +64,38 @@ service cloud.firestore {
 
     // Public website reads only guest-safe Event Setup fields.
     // Budget, notes, guest records and organizer data remain private.
+    // Public visual assets are isolated from private planning records.
+    match /publicWeddingMedia/{slot} {
+      function validSlot() {
+        return slot in ["heroDesktop", "heroMobile", "storyCasual", "storyFormal",
+          "gallery1", "gallery2", "gallery3", "gallery4", "invitationCover",
+          "guideCover", "attire1", "attire2", "palette"];
+      }
+      function validImage() {
+        return request.resource.data.src is string
+          && request.resource.data.src.size() <= 180000
+          && (request.resource.data.src == ""
+            || request.resource.data.src in ["assets/photos/hero-desktop.webp", "assets/photos/hero-mobile.webp",
+              "assets/photos/our-story-casual.webp", "assets/photos/our-story-formal.webp",
+              "assets/photos/gallery-formal.webp", "assets/photos/gallery-casual.webp",
+              "assets/photos/gallery-editorial.webp", "assets/photos/gallery-romance.webp",
+              "assets/photos/invitation-cover.webp", "assets/photos/guest-details.webp"]
+            || request.resource.data.src.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
+      }
+      allow get: if validSlot();
+      allow list: if false;
+      allow create, update: if isOwner() && validSlot()
+        && request.resource.data.keys().hasOnly(["src", "caption", "colors", "updatedAt"])
+        && request.resource.data.keys().hasAll(["src", "caption", "colors", "updatedAt"])
+        && validImage()
+        && request.resource.data.caption is string && request.resource.data.caption.size() <= 180
+        && request.resource.data.colors is string && request.resource.data.colors.size() <= 63
+        && (request.resource.data.colors == "" || request.resource.data.colors.matches('^#[0-9A-Fa-f]{6}(,#[0-9A-Fa-f]{6}){0,7}$'))
+        && (slot == "palette" ? request.resource.data.src == "" : request.resource.data.colors == "")
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner() && validSlot();
+    }
+
     match /publicWeddingDetails/current {
       allow get: if true;
       allow list: if false;
