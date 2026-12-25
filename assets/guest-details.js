@@ -1,6 +1,7 @@
 import { guestAccessConfig } from "./guest-config.js?v=20261119-guestdetails1";
 import { getGuestClient, callGuestFunction } from "./firebase-services.js?v=20261119-guestdetails1";
-import { start as startPublicWedding } from "./public-wedding.js?v=20261225-wedding5";
+import { start as startPublicWedding } from "./public-wedding.js?v=20261225-visual1";
+import {startMedia,GUIDE_SLOTS} from "./wedding-media.js?v=20261225-visual1";
 
 const CODE_PATTERN=/^[A-HJ-NP-Z2-9]{8}$/;
 const normalize=value=>String(value||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,8);
@@ -47,7 +48,7 @@ function renderGuide(){
     const copy=document.createElement("p");
     heading.textContent=label;copy.textContent=value;card.append(heading,copy);grid.appendChild(card);
   }
-  empty.hidden=Boolean(grid.children.length);
+  empty.hidden=Boolean(grid.children.length)||document.getElementById("guest-visual-guide")?.hidden===false;
 }
 function deadlinePassed(deadline, now=Date.now()){
   return /^20\d{2}-\d{2}-\d{2}$/.test(deadline||"")&&new Date(now+8*3600000).toISOString().slice(0,10)>deadline;
@@ -112,6 +113,8 @@ async function loadInvitation(){
   await guestUser();
   const response=await callGuestFunction("getInvitationDetails")({code});
   invitation=response.data||{};
+  cameraLink.hidden=false;
+  startMedia(GUIDE_SLOTS);
   renderInvitation();
   configureConfirmation();
   status.textContent="Private invitation verified.";
