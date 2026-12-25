@@ -340,7 +340,9 @@ function updateLandingDate() {
   if(landingDate)landingDate.textContent=current;
   if(landingDateNote)landingDateNote.textContent=note;
   const venue=document.getElementById("guest-invitation-venue");
-  if(venue)venue.textContent=configured;
+  if(venue)venue.textContent=configured+(publishedWeddingDetails.venueName&&publishedWeddingDetails.venueTentative?" (tentative)":"");
+  const deadline=document.getElementById("guest-invitation-rsvp-deadline");
+  if(deadline){const value=publishedWeddingDetails.rsvpDeadline||"";deadline.hidden=!/^20\d{2}-\d{2}-\d{2}$/.test(value);deadline.textContent=deadline.hidden?"":"RSVP by "+new Intl.DateTimeFormat("en-PH",{timeZone:"Asia/Manila",month:"long",day:"numeric",year:"numeric"}).format(new Date(value+"T00:00:00+08:00"))+" (Philippine time)";}
 }
 function renderGuestGuide() {
   if(!landingGuide || !landingGuideGrid)return;

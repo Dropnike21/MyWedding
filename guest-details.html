@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f7f2e8" />
   <title>Guest Details · Angela & Joseph</title>
   <link rel="stylesheet" href="./assets/guest-details.css?v=20261119-guestdetails1" />
-  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding2" />
+  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
 </head>
@@ -34,6 +34,7 @@
         <article><span>Ceremony</span><strong id="details-ceremony">Ceremony to be confirmed</strong></article>
         <article><span>Venue</span><strong id="details-venue">Venue to be confirmed</strong></article>
         <article><span>Location</span><strong id="details-city">Location to be confirmed</strong></article>
+        <article><span>RSVP deadline</span><strong id="details-rsvp-deadline">To be confirmed</strong></article>
         <article><span>Reserved seats</span><strong id="details-seats">—</strong></article>
       </div>
     </section>
@@ -53,12 +54,14 @@
         <div><small>ATTENDANCE</small><h2 id="guest-rsvp-title">Confirm your attendance</h2></div>
       </div>
 
-      <div class="guest-confirmation-choice" id="guest-messenger-confirmation">
+      <p id="guest-current-attendance" role="status" hidden></p>
+      <p id="guest-rsvp-deadline-notice" role="status" hidden></p>
+      <div class="guest-confirmation-choice" id="guest-messenger-confirmation" hidden>
         <strong>Reply through Messenger</strong>
         <p>You may reply in the Messenger conversation where you received your invitation link. Tell us whether you can attend and how many reserved seats you will use.</p>
       </div>
 
-      <form class="guest-rsvp-form" id="guest-details-rsvp-form">
+      <form class="guest-rsvp-form" id="guest-details-rsvp-form" hidden>
         <span class="guest-rsvp-label">OR CONFIRM HERE</span>
         <div class="guest-rsvp-options" role="group" aria-label="Attendance response">
           <label><input type="radio" name="rsvp" value="Yes" required><span>Yes</span></label>
@@ -82,6 +85,6 @@
     </section>
   </main>
 
-  <script type="module" src="./assets/guest-details.js?v=20261225-wedding2"></script>
+  <script type="module" src="./assets/guest-details.js?v=20261225-wedding5"></script>
 </body>
 </html>

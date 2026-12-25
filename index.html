@@ -19,8 +19,8 @@
   <link rel="stylesheet" href="./assets/mobile-layout.css?v=20261108-mobile1" />
   <link rel="stylesheet" href="./assets/camera-portrait.css?v=20261108-guest1" />
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
-  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding4" />
-  <script src="./assets/app.js?v=20261225-wedding4" defer></script>
+  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
+  <script src="./assets/app.js?v=20261225-wedding5" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -200,7 +200,9 @@
               <option value="photos">Photo archive</option>
               <option value="budget">Budget &amp; spending</option>
               <option value="tasks">Checklist</option>
-              <option value="timeline">Wedding day</option>
+              <option value="timeline">Wedding day timeline</option>
+              <option value="operations">Day operations</option>
+              <option value="reports">Reports &amp; exports</option>
               <option value="decisions">Decisions</option>
             </select>
           </div>
@@ -213,6 +215,8 @@
             <button type="button" class="planner-nav" data-planner-view="photos"><span>▧</span><b>Photo archive</b><small>Guest camera uploads</small></button>
             <button type="button" class="planner-nav" data-planner-view="budget"><span>₱</span><b>Budget &amp; spending</b><small>Suppliers, expenses, payments</small></button>
             <button type="button" class="planner-nav" data-planner-view="tasks"><span>☑</span><b>Checklist</b><small>Tasks & deadlines</small></button>
+            <button type="button" class="planner-nav" data-planner-view="operations"><span>◎</span><b>Day operations</b><small>Arrivals &amp; check-in</small></button>
+            <button type="button" class="planner-nav" data-planner-view="reports"><span>▤</span><b>Reports</b><small>CSV exports</small></button>
             <button type="button" class="planner-nav" data-planner-view="timeline"><span>◷</span><b>Wedding day</b><small>Run of show</small></button>
             <button type="button" class="planner-nav" data-planner-view="decisions"><span>?</span><b>Decisions</b><small>Open choices</small></button>
             <div class="planner-sidebar-note">Manage real invitation links and uploaded photos under Photo archive. Firebase backend deployment is required.</div>
@@ -241,6 +245,7 @@
             <p class="guest-invite-recipient" id="guest-invitation-recipient">To our invited guests</p>
             <p class="guest-invite-message" id="guest-invitation-message">Your private invitation is ready. Open the guest details page for attire, what to bring, venue instructions and attendance confirmation.</p>
             <p class="guest-invite-seat-summary" id="guest-invitation-seat-summary">Reserved seats will appear here.</p>
+            <p class="guest-invite-small" id="guest-invitation-rsvp-deadline" hidden></p>
             <a class="button outlined guest-invite-details-link" id="guest-invitation-details-link" target="_blank" rel="noopener noreferrer">View guest details &amp; attendance</a>
             <div class="guest-invite-pass">
               <span>YOUR PRIVATE CAMERA PASS</span>
