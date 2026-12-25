@@ -91,7 +91,9 @@ test("homepage reduces ambient work and does not animate offscreen views on mobi
 test("mobile preview disables costly compositing but retains photo effects",()=>{
   assert.match(css,/\.camera-depth-overlay\{[\s\S]*?backdrop-filter:none!important/);
   assert.match(css,/\.camera-framing-guide\{[\s\S]*?box-shadow:0 0 0 1px/);
-  assert.match(app,/if \(mobilePerformance\) addFilmFrame\(thumbnail,number\)/);
+  const capture=app.slice(app.indexOf("  async function capturePhoto()"),app.indexOf("  camera.start?.addEventListener"));
+  assert.match(capture,/addFilmFrame\(thumbnail,number\)/);
+  assert.doesNotMatch(capture,/await animateCaptureToFilm/);
   assert.match(app,/combinedPreviewFilter\(\{preview:true\}\)/);
   assert.match(app,/context\.filter\s*=\s*combinedPreviewFilter\(\)/);
 });
