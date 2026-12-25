@@ -1,4 +1,4 @@
-import { plannerFirestore } from "./planner-firestore.js?v=20261225-wedding5";
+import { plannerFirestore } from "./planner-firestore.js?v=20261225-nav1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
 "use strict";
@@ -1467,6 +1467,7 @@ function switchPlanner(view,clear=true){
   if(!["overview","settings","guestguide","budget","photos","reports","operations",...Object.keys(schemas)].includes(view))view="overview";
   if(remoteActive&&((organizerRole==="finance"&&["settings","guestguide","guests","tables","tasks","timeline","decisions","photos","operations"].includes(view))||(organizerRole==="coordinator"&&["settings","guestguide","photos"].includes(view)))){alert("This section is not available to your organizer role.");return;}
   if(["budget","contributions"].includes(view) && organizerRole==="coordinator")view="vendors";
+  const previousView=currentView;
   currentView=view;if(clear){selectedId=null;search="";showArchived=false;recordModalOpen=false;savingsModalOpen=false;guestFilter="All";paymentVendorPrefill=""}
   const navView=["vendors","expenses","contributions"].includes(view)?"budget":view==="tables"?"guests":view;
   document.querySelectorAll("[data-planner-view]").forEach(button=>{
@@ -1478,6 +1479,23 @@ function switchPlanner(view,clear=true){
   const mobileSelector=document.getElementById("planner-mobile-section");
   if(mobileSelector && mobileSelector.value!==navView) mobileSelector.value=navView;
   renderCurrent();
+  if(previousView!==view&&document.body.dataset.activeView==="planner"){
+    // Do not inherit a deep scroll position from a different planner section.
+    const workspace=document.getElementById("planner-workspace");
+    const header=document.querySelector(".site-header");
+    const picker=document.querySelector(".planner-mobile-section-picker");
+    const headerHeight=header?.getBoundingClientRect().height||0;
+    const pickerHeight=picker?.getBoundingClientRect().height||0;
+    if(workspace&&workspace.getBoundingClientRect().top<headerHeight+pickerHeight+12)
+      window.scrollTo({top:Math.max(0,window.scrollY+workspace.getBoundingClientRect().top-headerHeight-pickerHeight-12),behavior:"instant"});
+  }
+  const sidebar=document.querySelector(".planner-sidebar");
+  const selectedNav=sidebar?.querySelector(".planner-nav.active");
+  if(sidebar&&selectedNav&&sidebar.clientHeight>0){
+    const rail=sidebar.getBoundingClientRect(),item=selectedNav.getBoundingClientRect();
+    if(item.top<rail.top+8)sidebar.scrollTop+=item.top-rail.top-8;
+    else if(item.bottom>rail.bottom-8)sidebar.scrollTop+=item.bottom-rail.bottom+8;
+  }
 }
 document.querySelectorAll("[data-planner-view]").forEach(b=>b.addEventListener("click",()=>switchPlanner(b.dataset.plannerView)));
 document.getElementById("planner-mobile-section")?.addEventListener("change",event=>{
