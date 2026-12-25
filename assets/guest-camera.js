@@ -53,6 +53,8 @@ const formatted = code =>
 let authApi = null;
 let pendingLinkCode = null;
 let sessionRestoring = false;
+let verificationInProgress = false;
+let sessionEpoch = 0;
 let cameraAccess = null;
 let photoUploadQueue = Promise.resolve();
 let guestPollTimer = null;
@@ -86,16 +88,49 @@ async function uploadBlobToDrive(uploadUrl, blob) {
   return data;
 }
 
-async function callUploadFunction(name, data) {
+async function callUploadFunction(name, data, expectedUid) {
+  // Never create a fresh anonymous identity during an in-flight photo upload.
+  // The backend binds the pending upload to the verified guest UID.
+  const { auth } = getGuestClient();
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!expectedUid || !user?.isAnonymous || user.uid !== expectedUid) {
+    throw Object.assign(new Error("Guest session unavailable. Reopen the original invitation."), {code:"functions/unauthenticated"});
+  }
+  await user.getIdToken();
+  if (auth.currentUser?.uid !== expectedUid)
+    throw Object.assign(new Error("Guest session changed."), {code:"functions/unauthenticated"});
   const fn = callGuestFunction(name);
-  const response = await fn(data);
-  return response.data;
+  try {
+    return (await fn(data)).data;
+  } catch (error) {
+    // A rejected 401 has not executed the handler; refresh once, for the same UID.
+    if (error?.code !== "functions/unauthenticated" || auth.currentUser?.uid !== expectedUid) throw error;
+    await user.getIdToken(true);
+    if (auth.currentUser?.uid !== expectedUid) throw error;
+    return (await fn(data)).data;
+  }
 }
 
-async function uploadCapturedPhoto(detail) {
-  if (!driveUploadsActive()) return null;
-  if (!(detail?.rawBlob instanceof Blob) || !(detail?.blob instanceof Blob)) {
-    throw new Error("Captured photo data is unavailable.");
+function photoFailureMessage(stage, error) {
+  const code = String(error?.code || "");
+  if (code.includes("unauthenticated")) return "Camera session expired. Reopen your original invitation. Photo not confirmed.";
+  if (code.includes("permission-denied")) return "Camera access could not be verified. Reopen your invitation. Photo not confirmed.";
+  if (code.includes("resource-exhausted")) return "Photo limit or service quota reached. Photo not confirmed.";
+  return ({
+    preparation:"Could not prepare Drive upload.",
+    raw:"Original photo transfer failed.",
+    watermarked:"Wedding copy transfer failed.",
+    finalization:"Photo confirmation failed."
+  }[stage] || "Photo upload failed.") + " Photo not confirmed. Please try again.";
+}
+
+async function uploadCapturedPhoto(detail, session) {
+  if (!driveUploadsActive() || !session || cameraAccess !== session) {
+    document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed", {
+      detail: {localSequence:detail?.localSequence||0,message:"Camera session changed. Photo not confirmed. Reopen your invitation."}
+    }));
+    return null;
   }
 
   const loader = window.WeddingUI?.begin(
@@ -106,8 +141,11 @@ async function uploadCapturedPhoto(detail) {
   let uploadId = "";
   let rawFileId = "";
   let watermarkedFileId = "";
+  let stage = "preparation";
+  const expectedUid = session.sessionUid;
 
   try {
+    if (!(detail?.rawBlob instanceof Blob) || !(detail?.blob instanceof Blob)) throw new Error("Photo data unavailable.");
     const begin = await callUploadFunction(guestAccessConfig.beginPhotoUploadCallable, {
       rawBytes: detail.rawBlob.size,
       watermarkedBytes: detail.blob.size,
@@ -115,24 +153,29 @@ async function uploadCapturedPhoto(detail) {
       effect: detail.filter || "natural",
       camera: detail.facingMode === "user" ? "front" : "back",
       clientCapturedAt: new Date().toISOString(),
-    });
+    }, expectedUid);
     uploadId = begin.uploadId;
 
+    stage = "raw";
     window.WeddingUI?.update(loader, "Uploading clean original…", "RAW copy → private wedding Drive.");
     const raw = await uploadBlobToDrive(begin.raw.uploadUrl, detail.rawBlob);
     rawFileId = raw.id;
 
+    stage = "watermarked";
     window.WeddingUI?.update(loader, "Uploading wedding copy…", "Filtered and watermarked copy → private wedding Drive.");
     const watermarked = await uploadBlobToDrive(begin.watermarked.uploadUrl, detail.blob);
     watermarkedFileId = watermarked.id;
 
+    stage = "finalization";
     window.WeddingUI?.update(loader, "Finalizing memory…", "Updating the invitation counter and protected photo log.");
     const finalized = await callUploadFunction(guestAccessConfig.finalizePhotoUploadCallable, {
       uploadId,
       rawFileId,
       watermarkedFileId,
-    });
+    }, expectedUid);
 
+    if (!finalized?.ok || !finalized.rawFileId || !finalized.watermarkedFileId) throw new Error("Photo confirmation unavailable.");
+    if (cameraAccess !== session) return finalized;
     if (cameraAccess) {
       cameraAccess.photosUsed = Number(finalized.photosUsed || cameraAccess.photosUsed || 0);
       cameraAccess.photosRemaining = Number(finalized.photosRemaining ?? cameraAccess.photosRemaining ?? 0);
@@ -146,21 +189,21 @@ async function uploadCapturedPhoto(detail) {
     }));
     return finalized;
   } catch (error) {
-    console.error("Wedding photo upload failed", error);
+    console.warn("Wedding photo upload failed", stage, error?.code || error?.name || "unknown");
+    const message = photoFailureMessage(stage, error);
     if (uploadId) {
       callUploadFunction(guestAccessConfig.cancelPhotoUploadCallable, {
         uploadId,
         rawFileId,
         watermarkedFileId,
-      }).catch(cancelError => console.warn("Upload cleanup failed", cancelError));
+      }, expectedUid).catch(cancelError => console.warn("Upload cleanup failed", cancelError?.code || "unknown"));
     }
-    if (cameraMessage) {
-      cameraMessage.textContent =
-        "Upload failed. This photo was not saved to Drive. Please retry.";
+    if (cameraAccess === session) {
+      if (cameraMessage) cameraMessage.textContent = message;
+      document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed", {
+        detail: { localSequence: detail?.localSequence || 0, message, stage }
+      }));
     }
-    document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed", {
-      detail: { localSequence: detail?.localSequence || 0, message: error?.message || "Upload failed" }
-    }));
     throw error;
   } finally {
     if (loader) window.WeddingUI?.end(loader);
@@ -168,9 +211,10 @@ async function uploadCapturedPhoto(detail) {
 }
 
 function queueCapturedPhoto(detail) {
+  const session = cameraAccess;
   photoUploadQueue = photoUploadQueue
     .catch(() => {})
-    .then(() => uploadCapturedPhoto(detail));
+    .then(() => uploadCapturedPhoto(detail, session));
   return photoUploadQueue;
 }
 
@@ -246,7 +290,8 @@ function stopSharedFilmPolling() {
 }
 
 function enterCameraMode(data = {}) {
-  cameraAccess = data;
+  sessionEpoch++;
+  cameraAccess = {...data, sessionUid:getGuestClient().auth.currentUser?.uid || ""};
   hideInvitationLanding();
   closeCodeModal();
   startSharedFilmPolling();
@@ -282,6 +327,7 @@ function enterCameraMode(data = {}) {
 }
 
 function leaveCameraMode({ focusCode = false } = {}) {
+  sessionEpoch++;
   stopSharedFilmPolling();
   cameraAccess=null;
   cameraSession.hidden = true;
@@ -307,6 +353,7 @@ async function authTools() {
 async function prepareGuestAuth() {
   const { auth } = getGuestClient();
   const tools = await authTools();
+  await auth.authStateReady();
   await tools.setPersistence(auth, tools.browserLocalPersistence);
   return { auth, tools };
 }
@@ -576,6 +623,9 @@ async function verifyCode(code, { fromLink = false, switching = false } = {}) {
     return false;
   }
 
+  if (verificationInProgress) return false;
+  verificationInProgress = true;
+  sessionEpoch++;
   const switchSubmit = switching ? switchForm?.querySelector('button[type="submit"]') : submit;
   if (switchSubmit) switchSubmit.disabled = true;
   if (!switching) cameraButton.disabled = true;
@@ -624,14 +674,16 @@ async function verifyCode(code, { fromLink = false, switching = false } = {}) {
     }
     return false;
   } finally {
+    verificationInProgress = false;
     if (verifyLoader) window.WeddingUI?.end(verifyLoader);
     if (switchSubmit) switchSubmit.disabled = false;
   }
 }
 
 async function restoreOnThisDevice() {
-  if (!cameraRequested() || sessionRestoring || pendingLinkCode) return;
+  if (!cameraRequested() || sessionRestoring || pendingLinkCode || verificationInProgress || cameraAccess) return;
   sessionRestoring = true;
+  const restoreEpoch = sessionEpoch;
 
   show("Checking whether this phone already has wedding camera access…");
   const restoreLoader = window.WeddingUI?.begin(
@@ -641,6 +693,7 @@ async function restoreOnThisDevice() {
   );
   try {
     const session = await checkRememberedSession();
+    if (restoreEpoch !== sessionEpoch || pendingLinkCode || verificationInProgress || !cameraRequested()) return;
     if (!session?.valid) {
       show("Enter your invitation code to open the wedding camera.");
       return;
@@ -658,10 +711,11 @@ async function restoreOnThisDevice() {
         : "This phone remembers your invitation. Camera access is currently closed.", "ok");
     }
   } catch (error) {
+    if (restoreEpoch !== sessionEpoch || pendingLinkCode || verificationInProgress || !cameraRequested()) return;
     const denied = String(error?.code || "").includes("permission-denied");
     if (denied) {
-      const { auth, tools } = await prepareGuestAuth();
-      await tools.signOut(auth).catch(() => {});
+      // An expired invitation is not an invalid Firebase identity.
+      // Keep the anonymous user so redeeming the original link can repair access.
       show("Your saved camera access expired or was replaced. Enter the latest invitation code.", "error");
     } else {
       show("We couldn't restore the saved camera session. You can enter the invitation code again.", "error");
@@ -716,6 +770,9 @@ document.addEventListener("visibilitychange",()=>{
 window.addEventListener("focus",refreshSharedFilm);
 document.addEventListener("wedding:photo-captured", event => {
   if (driveUploadsActive()) queueCapturedPhoto(event.detail).catch(() => {});
+  else document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed",{
+    detail:{localSequence:event.detail?.localSequence||0,message:"Camera access is unavailable. Photo not confirmed."}
+  }));
 });
 
 window.addEventListener("hashchange", () => {
