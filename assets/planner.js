@@ -1137,6 +1137,7 @@ function renderCurrent() {
 function switchPlanner(view,clear=true){
   if(!["overview","settings","guestguide","budget","photos",...Object.keys(schemas)].includes(view))view="overview";
   if(view==="budget" && organizerRole==="coordinator")view="vendors";
+  const previousView=currentView;
   currentView=view;if(clear){selectedId=null;search="";showArchived=false;recordModalOpen=false;savingsModalOpen=false}
   const navView=(view==="vendors"||view==="expenses")?"budget":view;
   document.querySelectorAll("[data-planner-view]").forEach(button=>{
@@ -1148,6 +1149,23 @@ function switchPlanner(view,clear=true){
   const mobileSelector=document.getElementById("planner-mobile-section");
   if(mobileSelector && mobileSelector.value!==navView) mobileSelector.value=navView;
   renderCurrent();
+  if(previousView!==view&&document.body.dataset.activeView==="planner"){
+    // Do not inherit a deep scroll position from a different planner section.
+    const workspace=document.getElementById("planner-workspace");
+    const header=document.querySelector(".site-header");
+    const picker=document.querySelector(".planner-mobile-section-picker");
+    const headerHeight=header?.getBoundingClientRect().height||0;
+    const pickerHeight=picker?.getBoundingClientRect().height||0;
+    if(workspace&&workspace.getBoundingClientRect().top<headerHeight+pickerHeight+12)
+      window.scrollTo({top:Math.max(0,window.scrollY+workspace.getBoundingClientRect().top-headerHeight-pickerHeight-12),behavior:"instant"});
+  }
+  const sidebar=document.querySelector(".planner-sidebar");
+  const selectedNav=sidebar?.querySelector(".planner-nav.active");
+  if(sidebar&&selectedNav&&sidebar.clientHeight>0){
+    const rail=sidebar.getBoundingClientRect(),item=selectedNav.getBoundingClientRect();
+    if(item.top<rail.top+8)sidebar.scrollTop+=item.top-rail.top-8;
+    else if(item.bottom>rail.bottom-8)sidebar.scrollTop+=item.bottom-rail.bottom+8;
+  }
 }
 document.querySelectorAll("[data-planner-view]").forEach(b=>b.addEventListener("click",()=>switchPlanner(b.dataset.plannerView)));
 document.getElementById("planner-mobile-section")?.addEventListener("change",event=>{
@@ -1213,6 +1231,7 @@ document.getElementById("planner-reset").addEventListener("click",async()=>{
 
 function lockPlanner(message="Sign in with your organizer Google account to open the wedding workspace.", canSignIn=true) {
   remoteActive=false;
+  document.dispatchEvent(new CustomEvent("wedding:organizer-access",{detail:{authorized:false}}));
   const gate=document.getElementById("planner-access-gate");
   const shell=document.getElementById("planner-secure-shell");
   const button=document.getElementById("planner-firebase-login");
@@ -1245,6 +1264,7 @@ function lockPlanner(message="Sign in with your organizer Google account to open
 }
 
 function unlockPlanner() {
+  document.dispatchEvent(new CustomEvent("wedding:organizer-access",{detail:{authorized:true}}));
   const gate=document.getElementById("planner-access-gate");
   const shell=document.getElementById("planner-secure-shell");
   if(gate){

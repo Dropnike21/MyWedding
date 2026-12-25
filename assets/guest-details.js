@@ -50,8 +50,8 @@ function renderGuide(){
 }
 function configureConfirmation(){
   const mode=String(published.rsvpMode||"Both");
-  messenger.hidden=mode==="Website only";
-  form.hidden=mode==="Messenger only";
+  messenger.hidden=!invitation||mode==="Website only";
+  form.hidden=!invitation||mode==="Messenger only";
 }
 function renderPublic(){
   text("details-date",formatDate(published.date));
@@ -105,6 +105,7 @@ async function loadInvitation(){
   const response=await callGuestFunction("getInvitationDetails")({code});
   invitation=response.data||{};
   renderInvitation();
+  configureConfirmation();
   status.textContent="Private invitation verified.";
 }
 form?.addEventListener("change",event=>{

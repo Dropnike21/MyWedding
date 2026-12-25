@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const BUILD = "20261119-invitecopy1";
+  const BUILD = "20261225-guest-nav";
   const assetBase = new URL("./assets/", location.href);
   const loaderEl = document.getElementById("global-loader");
   const loaderTitle = document.getElementById("global-loader-title");
@@ -1703,7 +1703,7 @@
       }
       if(venueName)venueName.textContent=name || "Wedding venue";
       if(address)address.textContent=city || "Location to be confirmed";
-      if(note)note.textContent="Venue and location are published from Planning Studio.";
+      if(note)note.textContent="Please check your invitation for arrival details.";
       if(mapTitle)mapTitle.textContent=name || city || "Wedding venue";
       if(mapFrame)mapFrame.src=destinationEmbed();
       routePreviewed=false;
@@ -1738,7 +1738,7 @@
     form?.addEventListener("submit",event=>{
       event.preventDefault();
       if(!destination){
-        if(status)status.textContent="Wedding venue has not been added in Planning Studio yet.";
+        if(status)status.textContent="Wedding venue details are not available yet.";
         return;
       }
       const origin=currentOrigin();
@@ -1766,7 +1766,7 @@
         return;
       }
       if(!destination){
-        if(status)status.textContent="Wedding venue has not been added in Planning Studio yet.";
+        if(status)status.textContent="Wedding venue details are not available yet.";
         return;
       }
       useLocation.disabled=true;
@@ -1901,9 +1901,17 @@
   }
 
   function setupHeaderScroll() {
-    const apply = () => document.body.classList.toggle("page-scrolled", window.scrollY > 26);
-    apply();
-    window.addEventListener("scroll", apply, { passive: true });
+    const header=document.querySelector(".site-header");
+    const measure=()=>{
+      if(!header)return;
+      const height=Math.ceil(header.getBoundingClientRect().height);
+      if(height>0)document.documentElement.style.setProperty("--site-nav-height",height+"px");
+    };
+    const apply=()=>document.body.classList.toggle("page-scrolled",window.scrollY>26);
+    measure();apply();
+    if(header&&"ResizeObserver" in window)new ResizeObserver(measure).observe(header);
+    window.addEventListener("resize",measure,{passive:true});
+    window.addEventListener("scroll",apply,{passive:true});
   }
 
   function refreshInteractions(scope = document) {
@@ -1912,8 +1920,15 @@
     setupMagneticButtons();
   }
 
+  function updateOrganizerNavigation(){
+    const item=document.querySelector('[data-view="planner"]');
+    if(item)item.hidden=document.body.dataset.activeView!=="planner"&&document.body.dataset.organizerAuthorized!=="true";
+    const system=document.querySelector('[data-view="system"]');if(system)system.hidden=true;
+  }
+  document.addEventListener("wedding:organizer-access",event=>{document.body.dataset.organizerAuthorized=String(event.detail?.authorized===true);updateOrganizerNavigation();});
   function applyView(view) {
     document.body.dataset.activeView = view;
+    updateOrganizerNavigation();
     if (view !== "home" && typeof closeHomeMusic === "function") closeHomeMusic();
     if (view !== "camera") {
       document.dispatchEvent(new CustomEvent("wedding:camera-exit-request"));
@@ -1934,7 +1949,7 @@
       view === "planner" ? "Planning Studio" :
       view === "camera" ? "Photo Time Capsule" : "Project Blueprint";
     document.title = title + " | Wedding";
-    window.scrollTo(0, 0);
+    window.scrollTo({top:0,left:0,behavior:"instant"});
 
     const activeSection = document.getElementById("view-" + view);
     if (activeSection) {

@@ -1,11 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <meta name="robots" content="noindex,nofollow" />
+  <meta name="referrer" content="no-referrer" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="theme-color" content="#f7f2e8" />
   <title>Guest Details · Angela & Joseph</title>
   <link rel="stylesheet" href="./assets/guest-details.css?v=20261119-guestdetails1" />
+  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-guest-nav" />
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-guest-nav" />
 </head>
 <body>
   <main class="guest-details-shell">
@@ -14,7 +18,8 @@
         <span>A <em>&amp;</em> J</span>
         <small>THE WEDDING JOURNAL</small>
       </a>
-      <span class="guest-details-kicker">PRIVATE GUEST GUIDE</span>
+      <figure class="wedding-details-portrait"><img src="./assets/photos/guest-details.webp" alt="Angela and Joseph" width="1400" height="933" decoding="async" /></figure>
+      <span class="guest-details-kicker">YOUR WEDDING GUIDE</span>
       <h1>Everything you need<br><em>for our day.</em></h1>
       <p id="guest-details-party">Verifying your invitation…</p>
       <p class="guest-details-status" id="guest-details-status" role="status" aria-live="polite">Loading wedding details…</p>
@@ -49,12 +54,12 @@
         <div><small>ATTENDANCE</small><h2 id="guest-rsvp-title">Confirm your attendance</h2></div>
       </div>
 
-      <div class="guest-confirmation-choice" id="guest-messenger-confirmation">
+      <div class="guest-confirmation-choice" id="guest-messenger-confirmation" hidden>
         <strong>Reply through Messenger</strong>
         <p>You may reply in the Messenger conversation where you received your invitation link. Tell us whether you can attend and how many reserved seats you will use.</p>
       </div>
 
-      <form class="guest-rsvp-form" id="guest-details-rsvp-form">
+      <form class="guest-rsvp-form" id="guest-details-rsvp-form" hidden>
         <span class="guest-rsvp-label">OR CONFIRM HERE</span>
         <div class="guest-rsvp-options" role="group" aria-label="Attendance response">
           <label><input type="radio" name="rsvp" value="Yes" required><span>Yes</span></label>
@@ -78,6 +83,6 @@
     </section>
   </main>
 
-  <script type="module" src="./assets/guest-details.js?v=20261119-guestdetails1"></script>
+  <script type="module" src="./assets/guest-details.js?v=20261225-guest-nav"></script>
 </body>
 </html>
