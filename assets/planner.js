@@ -42,6 +42,9 @@ function seed() {
         reminders: "",
         contact: ""
       },
+      civilCashAvailable: "",
+      civilMonthlyAngela: 0,
+      civilMonthlyJoseph: 0,
       gardenSavingsTarget: 0,
       gardenSavingsSaved: 0,
       gardenSavingsNotes: "",
@@ -106,6 +109,7 @@ let showArchived = false;
 let recordModalOpen = false;
 let savingsModalOpen = false;
 let paymentVendorPrefill = "";
+let guestFilter = "All";
 let remoteActive = false;
 let organizerRole = "local";
 let organizerProfile = null;
@@ -220,6 +224,39 @@ function upcomingFinance() {
       .map(x=>({name:x.name,amount:expenseBalance(x),dueDate:x.dueDate,source:"Direct expense"}))
   ].sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
 }
+// Cash-on-hand is entered as of today; monthly contributions are forecasts,
+// not transactions. The current month's contribution is already reflected in cash.
+function fundingPlan(settings, forecast, paid, dueItems, today) {
+  const known=settings.civilCashAvailable!==""&&settings.civilCashAvailable!=null;
+  const cash=known?Math.max(0,num(settings.civilCashAvailable)):0;
+  const monthly=Math.max(0,num(settings.civilMonthlyAngela))+Math.max(0,num(settings.civilMonthlyJoseph));
+  const remaining=Math.max(0,forecast-paid);
+  const dated=dueItems.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.dueDate));
+  const scheduled=dated.reduce((sum,x)=>sum+Math.max(0,num(x.amount)),0);
+  const undated=Math.max(0,remaining-scheduled);
+  const monthIndex=d=>Number(d.slice(0,4))*12+Number(d.slice(5,7))-1;
+  const current=monthIndex(today);
+  const wedding=/^\d{4}-\d{2}-\d{2}$/.test(settings.date||"")?settings.date:"";
+  const weddingMonth=wedding?Math.max(current,monthIndex(wedding)):current;
+  const months=Math.max(0,weddingMonth-current);
+  const buckets=new Map();
+  for(const item of dated){
+    const key=Math.max(current,monthIndex(item.dueDate));
+    buckets.set(key,(buckets.get(key)||0)+Math.max(0,num(item.amount)));
+  }
+  const last=Math.min(current+120,Math.max(current+5,weddingMonth,...buckets.keys()));
+  let running=cash;
+  const rows=[];
+  for(let key=current;key<=last;key++){
+    const incoming=key===current?0:monthly;
+    const outgoing=buckets.get(key)||0;
+    running+=incoming-outgoing;
+    rows.push({month:Math.floor(key/12)+"-"+String(key%12+1).padStart(2,"0"),incoming,outgoing,balance:running});
+  }
+  return {known,cash,monthly,remaining,scheduled,undated,months,wedding,rows,
+    gap:Math.max(0,remaining-cash-monthly*months),
+    monthlyNeeded:months?Math.ceil(Math.max(0,remaining-cash)/months*100)/100:null};
+}
 function ensureBudgetCategory(name) {
   if (!name || db.budgetCategories.some(item=>item.name===name)) return;
   if (remoteActive && organizerRole === "coordinator") return;
@@ -227,6 +264,41 @@ function ensureBudgetCategory(name) {
 }
 function guestSeats() { return active(db.guests).reduce((s,g)=>s+num(g.seats),0); }
 function confirmedSeats() { return active(db.guests).filter(g=>g.rsvp==="Yes").reduce((s,g)=>s+num(g.confirmed || g.seats),0); }
+function guestAttendanceSummary(guests) {
+  const result={parties:0,seats:0,confirmed:0,pending:0,maybe:0,declined:0,sent:0,followups:0};
+  for(const g of active(guests)){
+    result.parties++;
+    const seats=Math.max(0,num(g.seats));result.seats+=seats;
+    if(g.rsvp==="Yes")result.confirmed+=Math.min(seats,Math.max(0,num(g.confirmed)));
+    else if(g.rsvp==="No")result.declined+=seats;
+    else if(g.rsvp==="Maybe")result.maybe+=seats;
+    else result.pending+=seats;
+    if(g.invitationSentDate)result.sent++;
+    if(g.invitationSentDate&&["Pending","Maybe",""].includes(g.rsvp||"Pending"))result.followups++;
+  }
+  return result;
+}
+function guestMatchesFilter(g,filter) {
+  if(filter==="Unsent")return !g.invitationSentDate;
+  if(filter==="Sent")return Boolean(g.invitationSentDate);
+  if(filter==="Follow up")return Boolean(g.invitationSentDate)&&!["Yes","No"].includes(g.rsvp);
+  return filter==="All"||g.rsvp===filter;
+}
+function planningDeadlines(data) {
+  const rows=[];
+  const add=(view,record,label,date,kind)=>{if(/^\d{4}-\d{2}-\d{2}$/.test(date||""))rows.push({view,id:record.id,label,date,kind})};
+  for(const t of active(data.tasks))if(t.status!=="Done")add("tasks",t,t.title,t.dueDate,"Task");
+  for(const v of active(data.vendors))if(!["Booked","Cancelled"].includes(v.status))add("vendors",v,v.name,v.reserveBy,"Booking decision");
+  for(const d of active(data.decisions))if(!["Decided","Deferred"].includes(d.status))add("decisions",d,d.title,d.dueDate,"Decision");
+  for(const x of active(data.expenses))if(x.status!=="Cancelled"){
+    if(Math.max(num(x.actualCost)||num(x.expectedCost),num(x.paid))>num(x.paid))add("expenses",x,x.name,x.dueDate,"Expense payment");
+    if(x.status!=="Received")add("expenses",x,x.name,x.pickupDate,"Pickup / delivery");
+  }
+  for(const g of active(data.guests))if(g.invitationSentDate&&!["Yes","No"].includes(g.rsvp))add("guests",g,g.name,g.followUpDate,"RSVP follow-up");
+  const vendorIds=new Set(active(data.vendors).filter(v=>v.status!=="Cancelled").map(v=>v.id));
+  for(const p of active(data.payments))if(["Planned","Due"].includes(p.status)&&vendorIds.has(p.vendorId))add("budget",p,p.description,p.dueDate,"Supplier payment");
+  return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.label.localeCompare(b.label));
+}
 function openTasks() { return active(db.tasks).filter(t=>t.status!=="Done").length; }
 function overdueTasks() {
   return active(db.tasks).filter(t=>t.status!=="Done" && t.dueDate && t.dueDate<todayISO()).length;
@@ -259,20 +331,23 @@ function bindFinanceTabs(){
 const schemas = {
   guests:{
     title:"Guests & RSVPs",singular:"guest",collection:"guests",
-    subtitle:"Keep invitations organized and record attendance manually from your Messenger confirmations.",
+    subtitle:"Track invitation distribution, online and Messenger responses, and follow-up dates.",
     fields:[
       ["name","Guest / family name","text",true],
       ["side","Invited by","select",true,["Angela","Joseph","Shared"]],
       ["seats","Estimated seats","number",true],
       ["rsvp","Attendance","select",true,["Pending","Yes","No","Maybe"]],
       ["confirmed","Confirmed attending","number",false],
+      ["invitationSentDate","Invitation sent date (manual)","date",false],
+      ["invitationChannel","Sent via","select",false,["","Messenger","Email","Printed","In person","Other"]],
+      ["followUpDate","Follow-up date","date",false],
       ["relationship","Relationship","select",false,["","Immediate family","Relative","Friend","Coworker","Sponsor","Family group","Other"]],
       ["priority","Priority","select",false,["","Must invite","Preferred","Optional"]],
       ["table","Reception table","text",false],
       ["contact","Contact / Messenger","text",false],
       ["notes","Notes","textarea",false]
     ],
-    columns:[["name","Guest"],["side","Side"],["seats","Seats"],["rsvp","Attendance"],["confirmed","Confirmed"]]
+    columns:[["name","Guest"],["side","Side"],["seats","Seats"],["rsvp","Attendance"],["confirmed","Confirmed"],["invitationSentDate","Sent"],["followUpDate","Follow-up"]]
   },
   vendors:{
     title:"Suppliers & Bookings",singular:"supplier",collection:"vendors",
@@ -357,6 +432,7 @@ const schemas = {
 function renderOverview() {
   const supplierCommitted=vendorCommitted(), personalCommitted=expenseCommitted();
   const committed=totalCommitted(), paid=totalPaid(), remaining=num(db.settings.budget)-committed;
+  const deadlines=planningDeadlines(db).filter(x=>organizerRole==="finance"?["budget","expenses","vendors"].includes(x.view):organizerRole==="coordinator"?x.view!=="budget":true);
   const recentTasks=active(db.tasks).filter(t=>t.status!=="Done").sort((a,b)=>(a.dueDate||"9999").localeCompare(b.dueDate||"9999")).slice(0,5);
   const decisions=active(db.decisions).filter(d=>d.status!=="Decided").slice(0,4);
   const essentials=active(db.expenses)
@@ -373,6 +449,7 @@ function renderOverview() {
       metric("Amount paid",money.format(paid),"supplier payments + direct expenses")+
       metric("Open tasks",openTasks(),overdueTasks()+" overdue")+
     '</div>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Action center · deadlines</h3><span>'+deadlines.filter(x=>x.date<todayISO()).length+' overdue</span></div><p class="planner-muted">Automatically generated from existing planning records; edit the source record to update its deadline.</p><div class="planner-mini-list">'+(deadlines.length?deadlines.slice(0,12).map(x=>'<button data-open-view="'+esc(x.view)+'" data-open-id="'+esc(x.id)+'"><span>'+esc(x.label)+'</span><small>'+esc(x.kind)+' · '+dateLabel(x.date)+'</small>'+statusBadge(x.date<todayISO()?"Overdue":x.date===todayISO()?"Due today":"Upcoming")+'</button>').join(""):empty("No outstanding dated actions."))+'</div></section>'+
     '<div class="planner-overview-grid">'+
       '<section class="planner-card"><div class="planner-card-head"><h3>Next priorities</h3><button data-jump="tasks">View checklist →</button></div>'+
       (recentTasks.length?'<div class="planner-mini-list">'+recentTasks.map(t=>'<button data-open-view="tasks" data-open-id="'+esc(t.id)+'"><span>'+esc(t.title)+'</span><small>'+dateLabel(t.dueDate)+' · '+esc(t.owner||"Unassigned")+'</small>'+statusBadge(t.status)+'</button>').join("")+'</div>':empty("Add your first planning task."))+'</section>'+
@@ -475,7 +552,7 @@ function formField(name,label,type,value,required=false,options=null) {
 }
 
 function defaultRecord(view){
-  if(view==="guests") return {name:"",side:"Shared",seats:1,rsvp:"Pending",confirmed:0,relationship:"",priority:"",table:"",contact:"",notes:"",archived:false};
+  if(view==="guests") return {name:"",side:"Shared",seats:1,rsvp:"Pending",confirmed:0,invitationSentDate:"",invitationChannel:"",followUpDate:"",relationship:"",priority:"",table:"",contact:"",notes:"",archived:false};
   if(view==="vendors") return {name:"",category:categories[0],contact:"",package:"",quote:0,agreed:0,status:"To inquire",reserveBy:"",notes:"",archived:false};
   if(view==="expenses") return {name:"",category:"Rings",forWho:"Both",purchaseType:"Buy",quantity:1,unitCost:0,expectedCost:0,actualCost:0,paid:0,status:"Researching",dueDate:"",pickupDate:"",supplier:"",link:"",notes:"",archived:false};
   if(view==="tasks") return {title:"",workstream:"",owner:"Both",dueDate:"",priority:"Medium",status:"Not started",notes:"",archived:false};
@@ -490,7 +567,7 @@ function recordValue(view,field,val){
 function cellValue(field,val,record=null){
   if(field==="balance") return money.format(expenseBalance(record||{}));
   if(["quote","agreed","amount","unitCost","expectedCost","actualCost","paid"].includes(field)) return money.format(num(val));
-  if(["dueDate","reserveBy","pickupDate"].includes(field)) return dateLabel(val);
+  if(["dueDate","reserveBy","pickupDate","invitationSentDate","followUpDate"].includes(field)) return dateLabel(val);
   if(["status","rsvp","priority"].includes(field)) return statusBadge(val);
   return esc(val||"—");
 }
@@ -500,7 +577,8 @@ function renderEntity(view) {
   const financeSection=view==="vendors"||view==="expenses";
   const records=showArchived ? allRecords : active(allRecords);
   const selected=allRecords.find(r=>r.id===selectedId)||null;
-  const filtered=records.filter(r=>JSON.stringify(r).toLowerCase().includes(search.toLowerCase()));
+  const filtered=records.filter(r=>JSON.stringify(r).toLowerCase().includes(search.toLowerCase())&&(view!=="guests"||guestMatchesFilter(r,guestFilter)));
+  const guestSummary=view==="guests"?guestAttendanceSummary(db.guests):null;
   const formRec=selected||defaultRecord(view);
   const editorTitle=selected?esc((selected.name||selected.title||selected.role||schema.singular)):"Add "+esc(schema.singular);
 
@@ -509,7 +587,8 @@ function renderEntity(view) {
       "<button class='button primary planner-compact' id='planner-new'>+ New "+esc(schema.singular)+"</button>"+
       (view==="guests"?"<button class='button outlined planner-compact' id='planner-invitation-manage'>Invitations &amp; photo cleanup</button>":""))+
     (financeSection?financeTabs(view):"")+
-    '<section class="planner-list-card planner-list-card-full"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search '+esc(schema.title.toLowerCase())+'" value="'+esc(search)+'" /><span>'+filtered.length+' active</span></div>'+
+    (guestSummary?'<div class="planner-metrics compact">'+metric("Invited parties",guestSummary.parties,guestSummary.seats+" seats reserved")+metric("Confirmed seats",guestSummary.confirmed,guestSummary.pending+" pending · "+guestSummary.maybe+" maybe")+metric("Invitations marked sent",guestSummary.sent,(guestSummary.parties-guestSummary.sent)+" not yet marked sent")+metric("Follow-up parties",guestSummary.followups,guestSummary.declined+" seats declined")+"</div>":"")+
+    '<section class="planner-list-card planner-list-card-full"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search '+esc(schema.title.toLowerCase())+'" value="'+esc(search)+'" />'+(view==="guests"?'<label for="guest-filter">Filter</label><select id="guest-filter">'+["All","Unsent","Sent","Follow up","Pending","Yes","Maybe","No"].map(x=>'<option'+(guestFilter===x?' selected':'')+'>'+esc(x)+'</option>').join("")+'</select>':"")+'<span>'+filtered.length+' matching</span></div>'+
       (filtered.length?'<div class="planner-table-wrap"><table class="planner-table"><thead><tr>'+schema.columns.map(c=>'<th>'+esc(c[1])+'</th>').join("")+'</tr></thead><tbody>'+
         filtered.map(r=>'<tr data-record="'+esc(r.id)+'">'+schema.columns.map(c=>'<td>'+cellValue(c[0],r[c[0]],r)+'</td>').join("")+'</tr>').join("")+
       '</tbody></table></div>':empty("Create the first "+schema.singular+" using + New "+schema.singular+"."))+
@@ -542,6 +621,7 @@ function renderEntity(view) {
     renderEntity(view);
   });
   root.querySelector("#planner-invitation-manage")?.addEventListener("click",()=>switchPlanner("photos"));
+  root.querySelector("#guest-filter")?.addEventListener("change",e=>{guestFilter=e.target.value;selectedId=null;recordModalOpen=false;renderEntity(view)});
   root.querySelector("#planner-archived-toggle").addEventListener("click",()=>{
     showArchived=!showArchived;
     selectedId=null;
@@ -573,6 +653,7 @@ function renderEntity(view) {
     const fd=new FormData(e.currentTarget), record={...(selected||defaultRecord(view))};
     schema.fields.forEach(f=>record[f[0]]=recordValue(view,f[0],fd.get(f[0])));
     if(view==="guests"){
+      if(record.followUpDate&&record.invitationSentDate&&record.followUpDate<record.invitationSentDate){alert("Follow-up cannot be before the sent date.");return;}
       if(!Number.isInteger(record.seats)||record.seats<1||record.seats>30){alert("Enter 1 to 30 seats per invitation.");return;}
       record.confirmed=record.rsvp==="Yes"?Math.min(record.seats,Math.max(1,Math.trunc(num(record.confirmed||record.seats)))):0;
     }
@@ -636,6 +717,7 @@ function renderBudget() {
   const upcoming=upcomingFinance();
   const today=todayISO();
   const overdue=upcoming.filter(x=>x.dueDate<today);
+  const funding=fundingPlan(db.settings,committed,paid,upcoming,today);
   const gardenGoal=Math.max(0,num(db.settings.gardenSavingsTarget));
   const gardenSaved=Math.max(0,num(db.settings.gardenSavingsSaved));
   const gardenRemaining=Math.max(0,gardenGoal-gardenSaved);
@@ -648,6 +730,18 @@ function renderBudget() {
     )+
     financeTabs("budget")+
     '<div class="planner-metrics compact">'+metric("Civil wedding budget",money.format(db.settings.budget),"Current wedding plan")+metric("Allocated",money.format(allocated),(allocated===num(db.settings.budget)?"Balanced":"Difference "+money.format(db.settings.budget-allocated)))+metric("Projected cost",money.format(committed),"Agreed costs or quotes + direct expenses")+metric("Paid",money.format(paid),"Recorded wedding spending")+metric("Remaining to pay",money.format(Math.max(0,committed-paid)),"Projected cost less paid")+metric("Budget headroom",money.format(num(db.settings.budget)-committed),"Negative means over budget")+'</div>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Civil wedding cash-flow plan</h3><span>Forecast only</span></div>'+
+    '<p class="planner-muted">Enter cash currently reserved for unpaid civil-wedding costs. Monthly contributions are assumed to arrive on the first day of each future month; they are not counted as paid or saved until you update cash on hand. Undated balances are shown separately.</p>'+
+    (organizerRole==="owner"||organizerRole==="local"?'<form id="civil-funding-form" class="planner-form-grid">'+
+    formField("civilCashAvailable","Cash available today (PHP)","number",db.settings.civilCashAvailable??"",true)+
+    formField("civilMonthlyAngela","Angela monthly contribution (PHP)","number",num(db.settings.civilMonthlyAngela))+
+    formField("civilMonthlyJoseph","Joseph monthly contribution (PHP)","number",num(db.settings.civilMonthlyJoseph))+
+    '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save funding plan</button></div></form>':"")+
+    (funding.known?'<div class="planner-metrics compact">'+metric("Cash available",money.format(funding.cash))+metric("Monthly contributions",money.format(funding.monthly))+metric("Unscheduled / undated",money.format(funding.undated),"Not in monthly cash-flow table")+metric("Funding gap",funding.wedding?money.format(funding.gap):"Set wedding date",funding.wedding?"Remaining cost less cash and planned contributions":"")+'</div>'+
+    '<p class="planner-muted">'+(funding.monthlyNeeded===null?"No future contribution months before the wedding date.":"Combined monthly target to cover all projected costs: "+money.format(funding.monthlyNeeded))+'</p>'+
+    '<div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Month</th><th>Planned contributions</th><th>Dated payments</th><th>Projected cash</th></tr></thead><tbody>'+
+    funding.rows.map(x=>'<tr><td>'+esc(x.month)+'</td><td>'+money.format(x.incoming)+'</td><td>'+money.format(x.outgoing)+'</td><td>'+money.format(x.balance)+(x.balance<0?" · Shortfall":"")+'</td></tr>').join("")+'</tbody></table></div>':
+    '<p class="planner-muted">Enter current cash available to calculate funding needs. No savings amount is assumed.</p>')+'</section>'+
     '<section class="planner-card planner-savings-card"><div class="planner-card-head"><div><span class="eyebrow">FUTURE PLAN</span><h3>Garden Wedding Fund</h3></div><button type="button" id="garden-savings-edit">Update savings</button></div>'+
       '<p class="planner-muted">Kept separate from the civil-wedding budget so saving for the future garden celebration does not count as current wedding spending.</p>'+
       '<div class="planner-savings-values"><div><span>Saved</span><strong>'+money.format(gardenSaved)+'</strong></div><div><span>Goal</span><strong>'+(gardenGoal?money.format(gardenGoal):"Set a goal")+'</strong></div><div><span>Still needed</span><strong>'+money.format(gardenRemaining)+'</strong></div></div>'+
@@ -702,6 +796,7 @@ function renderBudget() {
       '</section>'+
     '</dialog>';
 
+  root.querySelector("#civil-funding-form")?.addEventListener("submit",e=>{e.preventDefault();if(!e.currentTarget.reportValidity())return;const fd=new FormData(e.currentTarget);for(const key of ["civilCashAvailable","civilMonthlyAngela","civilMonthlyJoseph"])db.settings[key]=Math.max(0,num(fd.get(key)));save();renderBudget()});
   const savingsModal=root.querySelector("#garden-savings-modal");
   const closeSavings=()=>{
     savingsModalOpen=false;
@@ -1196,7 +1291,7 @@ function renderCurrent() {
 function switchPlanner(view,clear=true){
   if(!["overview","settings","guestguide","budget","photos",...Object.keys(schemas)].includes(view))view="overview";
   if(view==="budget" && organizerRole==="coordinator")view="vendors";
-  currentView=view;if(clear){selectedId=null;search="";showArchived=false;recordModalOpen=false;savingsModalOpen=false}
+  currentView=view;if(clear){selectedId=null;search="";showArchived=false;recordModalOpen=false;savingsModalOpen=false;guestFilter="All";paymentVendorPrefill=""}
   const navView=(view==="vendors"||view==="expenses")?"budget":view;
   document.querySelectorAll("[data-planner-view]").forEach(button=>{
     const active=button.dataset.plannerView===navView;
@@ -1402,6 +1497,7 @@ async function initializePlanner(){
       applyRoleUI(organizerProfile.role);
       selectedId=null;search="";showArchived=false;
       updateToolbar();
+      setSyncState("FIREBASE SYNCED");
       unlockPlanner();
       switchPlanner("overview");
     }catch(error){
