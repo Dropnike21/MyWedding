@@ -72,7 +72,7 @@
 
   const featureModules = new Map();
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261225-camera3" : BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261225-camera4" : BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -202,6 +202,8 @@
     photosUsed: 0,
     localTaken: 0,
     captureSequence: 0,
+    filmScope: "",
+    filmRecords: [],
     frames: [],
     capturing: false,
     effectPreviewData: "",
@@ -280,7 +282,7 @@
 
   function updateCameraQuota() {
     if (camera.quotaLabel) camera.quotaLabel.textContent = cameraRemaining() + " left";
-    if (camera.take) camera.take.disabled = cameraRemaining() <= 0;
+    if (camera.take) camera.take.disabled = camera.capturing || cameraRemaining() <= 0;
   }
 
   function isFilmVertical() {
@@ -317,23 +319,67 @@
     camera.frames.push({ url:null,node:frame,history:true });
   }
 
-  function hydrateFilmHistory(used) {
-    clearFilm();
-    const count = Math.max(0,Number(used||0));
-    if (!count) return;
-    requestAnimationFrame(() => {
-      const visible = maxVisibleFilmFrames(34);
-      const start = Math.max(1,count-visible+1);
-      for (let n=start;n<=count;n+=1) addHistoryFrame(n);
-    });
+  // Small previews only: no original photographs, invitation codes or tokens
+  // are stored here. Session storage survives refresh but not a closed tab.
+  const FILM_PREVIEW_KEY = "wedding:film-previews:v1";
+  function persistFilmPreviews() {
+    if (!camera.filmScope) return;
+    try {
+      sessionStorage.setItem(FILM_PREVIEW_KEY,JSON.stringify({
+        scope:camera.filmScope,records:camera.filmRecords.slice(-50)
+      }));
+    } catch {}
   }
-
+  function restoreFilmPreviews(scope,used) {
+    if (!scope) return [];
+    try {
+      const saved=JSON.parse(sessionStorage.getItem(FILM_PREVIEW_KEY)||"null");
+      if (saved?.scope!==scope || !Array.isArray(saved.records)) return [];
+      return saved.records.slice(-50).filter(record =>
+        Number.isInteger(record.sequence) && record.sequence>0 &&
+        typeof record.url==="string" && record.url.startsWith("data:image/jpeg;base64,") &&
+        record.url.length<100000 && ["portrait","landscape"].includes(record.orientation)
+      ).map(record=>{
+        if(record.state==="saved" && Number.isInteger(record.number) && record.number>0 && record.number<=used)
+          return {...record,progress:100};
+        return {...record,state:record.state==="failed"?"failed":"interrupted",progress:0};
+      });
+    } catch {return [];}
+  }
+  function paintFilmFrame(record) {
+    const frame=camera.frames.find(item=>item.localSequence===record.sequence)?.node;
+    if(!frame)return;
+    const state=record.state;
+    frame.classList.toggle("is-uploaded",state==="saved");
+    frame.classList.toggle("is-upload-failed",state==="failed");
+    frame.classList.toggle("is-upload-interrupted",state==="interrupted");
+    frame.classList.toggle("is-upload-pending",state==="pending");
+    frame.style.setProperty("--film-reveal",Math.max(0,Math.min(100,Number(record.progress)||0))+"%");
+    const labels={pending:"Saving photograph",saved:"Photograph saved",failed:"Upload failed",interrupted:"Upload not confirmed after refresh"};
+    frame.title=labels[state]||"Photograph";
+    frame.setAttribute("aria-label",frame.title+" "+String(record.number||record.sequence));
+    if(state==="saved") frame.querySelector("span")?.replaceChildren(document.createTextNode(String(record.number).padStart(2,"0")));
+  }
+  function hydrateFilmHistory(used,records) {
+    clearFilm();
+    const count=Math.max(0,Number(used||0));
+    const confirmed=new Set(records.filter(record=>record.state==="saved").map(record=>record.number));
+    for(let n=Math.max(1,count-49);n<=count;n+=1)if(!confirmed.has(n))addHistoryFrame(n);
+    for(const record of records) {
+      addFilmFrame({url:record.url,orientation:record.orientation},record.number||record.sequence,record.sequence,{restoring:true});
+      paintFilmFrame(record);
+    }
+    requestAnimationFrame(trimFilmFrames);
+  }
   function configureCameraSession(detail = {}) {
-    camera.photoLimit = Math.max(1, Number(detail.photoLimit || 50));
-    camera.photosUsed = Math.max(0, Number(detail.photosUsed || 0));
-    camera.localTaken = 0;
-    camera.captureSequence = 0;
-    hydrateFilmHistory(camera.photosUsed);
+    camera.photoLimit=Math.max(1,Number(detail.photoLimit||50));
+    camera.photosUsed=Math.max(0,Number(detail.photosUsed||0));
+    camera.localTaken=0;
+    camera.filmScope=String(detail.filmScope||"");
+    camera.filmRecords=restoreFilmPreviews(camera.filmScope,camera.photosUsed);
+    camera.captureSequence=Math.max(0,...camera.filmRecords.map(record=>record.sequence));
+    hydrateFilmHistory(camera.photosUsed,camera.filmRecords);
+    persistFilmPreviews();
     updateCameraQuota();
   }
 
@@ -531,6 +577,8 @@
   function resetCamera() {
     stopStream();
     clearFilm();
+    camera.filmScope="";
+    camera.filmRecords=[];
     camera.localTaken = 0;
     camera.filter = "natural";
     camera.timer = 0;
@@ -1125,8 +1173,8 @@
     const context=thumb.getContext("2d");
     if (!context) return null;
     context.drawImage(source,0,0,thumb.width,thumb.height);
-    const blob=await new Promise(resolve=>thumb.toBlob(resolve,"image/jpeg",.68));
-    return blob?{url:URL.createObjectURL(blob),orientation}:null;
+    const url=thumb.toDataURL("image/jpeg",.68);
+    return url.startsWith("data:image/jpeg;base64,")?{url,orientation}:null;
   }
 
   function animateFilmAdvance(existing) {
@@ -1174,7 +1222,7 @@
     });
   }
 
-  function addFilmFrame(thumbnail,number) {
+  function addFilmFrame(thumbnail,number,sequence=camera.captureSequence,{restoring=false}={}) {
     if (!camera.filmTrack || !camera.filmEmpty || !thumbnail?.url) return;
     const existing=[...camera.filmTrack.querySelectorAll(".camera-film-frame")].map(node=>{
       const rect=node.getBoundingClientRect();
@@ -1182,7 +1230,7 @@
     });
     const frame=document.createElement("div");
     frame.className="camera-film-frame "+thumbnail.orientation;
-    frame.setAttribute("aria-hidden","true");
+    frame.setAttribute("role","img");
     const image=document.createElement("i");
     image.className="camera-film-image";
     image.style.backgroundImage='url("'+thumbnail.url+'")';
@@ -1193,8 +1241,10 @@
     camera.filmTrack.insertBefore(frame,camera.filmEmpty);
     camera.frames.push({
       url:thumbnail.url,node:frame,orientation:thumbnail.orientation,
-      localSequence:camera.captureSequence
+      localSequence:sequence
     });
+    if(restoring)return;
+    paintFilmFrame(camera.filmRecords.find(record=>record.sequence===sequence)||{sequence,state:"pending",progress:0,number});
     animateFilmAdvance(existing);
     frame.classList.add("is-new");
     frame.addEventListener("animationend",()=>frame.classList.remove("is-new"),{once:true});
@@ -1259,9 +1309,13 @@
       camera.captureSequence+=1;
       const number=camera.photosUsed+camera.localTaken;
       updateCameraQuota();
-      // On mobile, avoid animating a large image layer across the live video.
-      if (mobilePerformance) addFilmFrame(thumbnail,number);
-      else await animateCaptureToFilm(thumbnail,number);
+      if(thumbnail?.url){
+        camera.filmRecords.push({sequence:camera.captureSequence,number,url:thumbnail.url,orientation:thumbnail.orientation,state:"pending",progress:0});
+        persistFilmPreviews();
+        // Put the thumbnail straight on the film strip. Do not wait for a
+        // flying animation or network transfer before releasing the shutter.
+        addFilmFrame(thumbnail,number);
+      }
       camera.message.textContent=camera.session?.dataset.liveUploads==="true"
         ? "Uploading photo to the private archive…"
         : "Photo captured. Waiting for archive confirmation…";
@@ -1275,6 +1329,7 @@
           orientation:final.orientation,
           watermarked:true,
           localSequence:camera.captureSequence,
+          filmScope:camera.filmScope,
         }
       }));
     } catch(error) {
@@ -2011,29 +2066,41 @@
     configureCameraSession(event.detail);
     updateCameraOrientation();
   });
+  function currentFilmRecord(data) {
+    if(!camera.session || camera.session.hidden || data.filmScope!==camera.filmScope)return null;
+    return camera.filmRecords.find(record=>record.sequence===data.localSequence)||null;
+  }
+  document.addEventListener("wedding:photo-progress",event=>{
+    const data=event.detail||{},record=currentFilmRecord(data);
+    if(!record || record.state!=="pending")return;
+    record.progress=Math.max(record.progress,Number(data.progress)||0);
+    paintFilmFrame(record);
+    persistFilmPreviews();
+  });
   document.addEventListener("wedding:photo-uploaded",event=>{
-    if (!camera.session || camera.session.hidden) return;
-    const data=event.detail || {};
+    const data=event.detail||{};
+    if(!camera.session || camera.session.hidden || data.filmScope!==camera.filmScope)return;
+    const record=currentFilmRecord(data);
+    if(record && record.state!=="pending")return;
     const updated=Number(data.photosUsed);
-    if (Number.isFinite(updated))
-      camera.photosUsed=Math.max(camera.photosUsed,updated);
+    if(Number.isFinite(updated))camera.photosUsed=Math.max(camera.photosUsed,updated);
     camera.localTaken=Math.max(0,camera.localTaken-1);
-    const frame=camera.frames.find(item=>item.localSequence===data.localSequence);
-    if(frame && Number.isFinite(Number(data.frameNumber))) {
-      frame.node?.querySelector("span")?.replaceChildren(
-        document.createTextNode(String(data.frameNumber).padStart(2,"0"))
-      );
-      frame.node?.classList.add("is-uploaded");
+    if(record){
+      record.state="saved";record.progress=100;record.number=Number(data.frameNumber)||record.number;
+      paintFilmFrame(record);persistFilmPreviews();
     }
     updateCameraQuota();
-    if (camera.message)
-      camera.message.textContent="Saved to private Drive · "+cameraRemaining()+" frames left";
+    if(camera.message)camera.message.textContent="Saved to private Drive · "+cameraRemaining()+" frames left";
   });
   document.addEventListener("wedding:photo-upload-failed",event=>{
-    if (!camera.session || camera.session.hidden) return;
+    const data=event.detail||{};
+    if(!camera.session || camera.session.hidden || data.filmScope!==camera.filmScope)return;
+    const record=currentFilmRecord(data);
+    if(record && record.state!=="pending")return;
     camera.localTaken=Math.max(0,camera.localTaken-1);
-    const frame=camera.frames.find(item=>item.localSequence===event.detail?.localSequence);
-    frame?.node?.classList.add("is-upload-failed");
+    if(record){
+      record.state="failed";record.progress=0;paintFilmFrame(record);persistFilmPreviews();
+    }
     updateCameraQuota();
     if(camera.message)camera.message.textContent=event.detail?.message || "Upload failed — photo not confirmed. Try again.";
   });

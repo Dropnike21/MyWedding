@@ -323,27 +323,78 @@ async function createResumableDriveUpload(auth, {
   return uploadUrl;
 }
 
-async function verifiedDriveFile(drive, fileId, expected) {
-  const response = await drive.files.get({
-    fileId,
-    fields: "id,name,size,parents,appProperties,webViewLink,mimeType,trashed",
-  });
-  const file = response.data;
-  const props = file.appProperties || {};
-  if (
-    file.trashed ||
-    file.mimeType !== "image/jpeg" ||
-    !Array.isArray(file.parents) ||
-    !file.parents.includes(expected.folderId) ||
-    props.uploadId !== expected.uploadId ||
-    props.invitationId !== expected.invitationId ||
-    props.sessionUid !== expected.sessionUid ||
-    props.variant !== expected.variant ||
-    (expected.bytes !== undefined && Number(file.size) !== Number(expected.bytes))
-  ) {
-    throw new HttpsError("permission-denied", "Uploaded file verification failed.");
+async function verifiedDriveFile(auth, fileId, expected) {
+  // Use the same direct Drive REST metadata request as the operator diagnostic.
+  // Explicit fields and JSON parsing avoid client-library response ambiguity.
+  const token = await oauthAccessToken(auth);
+  const fields = "id,name,size,parents,appProperties,webViewLink,mimeType,trashed";
+  const url = "https://www.googleapis.com/drive/v3/files/" +
+    encodeURIComponent(fileId) + "?fields=" + encodeURIComponent(fields);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await fetch(url, {
+      headers: {Authorization: "Bearer " + token, Accept: "application/json"},
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) {
+      console.warn("Drive metadata request rejected", {variant:expected.variant,status:response.status});
+      if (attempt < 2 && (response.status === 404 || response.status === 429 || response.status >= 500)) {
+        await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+        continue;
+      }
+      throw new HttpsError("unavailable", "Drive metadata could not be read.");
+    }
+    const file = await response.json();
+    const props = file.appProperties || {};
+    const checks = {
+      fileId: file.id === fileId,
+      notTrashed: file.trashed === false,
+      jpeg: file.mimeType === "image/jpeg",
+      parent: Array.isArray(file.parents) && file.parents.includes(expected.folderId),
+      uploadId: props.uploadId === expected.uploadId,
+      invitationId: props.invitationId === expected.invitationId,
+      sessionUid: props.sessionUid === expected.sessionUid,
+      variant: props.variant === expected.variant,
+      bytes: expected.bytes === undefined || Number(file.size) === Number(expected.bytes),
+    };
+    const failed = Object.keys(checks).filter(key => !checks[key]);
+    if (!failed.length) return file;
+    // The direct metadata response can disagree with Drive's folder index.
+    // Only when every other check passed, independently prove membership
+    // using a server-side query scoped to the exact expected folder and
+    // private upload properties. Never trust a browser-supplied folder.
+    if (failed.length === 1 && failed[0] === "parent") {
+      const q = "trashed = false and '" + expected.folderId +
+        "' in parents and appProperties has { key='uploadId' and value='" +
+        expected.uploadId + "' } and appProperties has { key='variant' and value='" +
+        expected.variant + "' }";
+      const queryUrl = "https://www.googleapis.com/drive/v3/files?spaces=drive&pageSize=10&fields=" +
+        encodeURIComponent("nextPageToken,files(id)") + "&q=" + encodeURIComponent(q);
+      const membership = await fetch(queryUrl,{
+        headers:{Authorization:"Bearer "+token,Accept:"application/json"},
+        signal:AbortSignal.timeout(8000),
+      });
+      if(membership.ok){
+        const listed=await membership.json();
+        if(!listed.nextPageToken && Array.isArray(listed.files) &&
+           listed.files.length===1 && listed.files[0].id===fileId){
+          console.info("Drive photo verified by folder membership query",{variant:expected.variant});
+          return file;
+        }
+        console.warn("Drive folder membership not confirmed",{
+          variant:expected.variant,matchCount:Array.isArray(listed.files)?listed.files.length:0,
+          paginated:Boolean(listed.nextPageToken),
+        });
+      }else{
+        console.warn("Drive folder membership request rejected",{variant:expected.variant,status:membership.status});
+      }
+    }
+    // Log only the names of failed checks, never credentials, IDs or metadata values.
+    console.warn("Drive photo verification mismatch", {
+      variant:expected.variant,attempt:attempt+1,failed,
+    });
+    if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
   }
-  return file;
+  throw new HttpsError("permission-denied", "Uploaded file verification failed.");
 }
 
 async function safeDeleteDriveFile(drive, fileId) {
@@ -872,7 +923,7 @@ exports.beginGuestPhotoUpload = onCall(driveConfiguration(), async request => {
  * Recover the receipt by searching for the server-assigned upload ID, then
  * verify its parent, private metadata, owner session and exact JPEG size.
  */
-async function recoverDriveReceipt(drive, expected) {
+async function recoverDriveReceipt(drive, auth, expected) {
   const query = "trashed = false and '" + expected.folderId +
     "' in parents and appProperties has { key='uploadId' and value='" +
     expected.uploadId + "' } and appProperties has { key='variant' and value='" +
@@ -888,7 +939,7 @@ async function recoverDriveReceipt(drive, expected) {
     if (response.data.nextPageToken || files.length > 1)
       throw new HttpsError("failed-precondition", "Multiple files match this photo receipt.");
     if (files.length === 1)
-      return verifiedDriveFile(drive, files[0].id, expected);
+      return verifiedDriveFile(auth, files[0].id, expected);
     if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
   }
   throw new HttpsError("not-found", "The uploaded photo is not yet confirmed in Drive.");
@@ -910,8 +961,8 @@ exports.confirmGuestPhotoVariant = onCall(driveConfiguration(), async request =>
   const session = await activeGuestSession(request.auth.uid);
   if (session.invitationId !== pending.invitationId || session.revision !== Number(pending.revision))
     throw new HttpsError("permission-denied", "The invitation changed during uploading.");
-  const { drive } = driveServices();
-  const file = await recoverDriveReceipt(drive, {
+  const { drive, auth } = driveServices();
+  const file = await recoverDriveReceipt(drive, auth, {
     folderId: variant === "raw" ? DRIVE_RAW_FOLDER_ID : DRIVE_WATERMARKED_FOLDER_ID,
     uploadId,
     invitationId: pending.invitationId,
@@ -947,9 +998,9 @@ exports.finalizeGuestPhotoUpload = onCall(driveConfiguration(), async request =>
   if (session.invitationId !== pending.invitationId || session.revision !== Number(pending.revision))
     throw new HttpsError("permission-denied", "The invitation changed before this photo finished uploading.");
 
-  const { drive, sheets } = driveServices();
+  const { drive, sheets, auth } = driveServices();
   const [rawFile, watermarkedFile] = await Promise.all([
-    verifiedDriveFile(drive, rawFileId, {
+    verifiedDriveFile(auth, rawFileId, {
       folderId: DRIVE_RAW_FOLDER_ID,
       uploadId,
       invitationId: pending.invitationId,
@@ -957,7 +1008,7 @@ exports.finalizeGuestPhotoUpload = onCall(driveConfiguration(), async request =>
       variant: "raw",
       bytes: positiveInt(pending.rawBytes, "RAW photo size"),
     }),
-    verifiedDriveFile(drive, watermarkedFileId, {
+    verifiedDriveFile(auth, watermarkedFileId, {
       folderId: DRIVE_WATERMARKED_FOLDER_ID,
       uploadId,
       invitationId: pending.invitationId,
@@ -1113,13 +1164,22 @@ exports.cancelGuestPhotoUpload = onCall(driveConfiguration(), async request => {
       throw new HttpsError("permission-denied","This upload belongs to another session.");
     const committed=await tx.get(db.collection("photoUploads").doc(uploadId));
     if(committed.exists || snap.get("status")==="finalized")return null;
+    // A complete reported pair may be recoverable after a transient verification
+    // failure. Keep the pending record and files, rather than destroying memories.
+    const hasPair = [request.data?.rawFileId,request.data?.watermarkedFileId]
+      .every(id => /^[A-Za-z0-9_-]{10,100}$/.test(String(id || "")));
+    if(hasPair && snap.get("status")==="uploading") {
+      tx.set(pendingRef,{finalizationNeedsRetry:true,lastFinalizeFailureAt:FieldValue.serverTimestamp()},{merge:true});
+      return {preservePair:true};
+    }
     tx.set(pendingRef,{status:"cancelled",cancelledAt:FieldValue.serverTimestamp()},
       {merge:true});
     return snap.data();
   });
   if(!pending)return {ok:true,alreadyFinalized:true};
+  if(pending.preservePair)return {ok:true,preserved:true};
 
-  const { drive } = driveServices();
+  const { drive, auth } = driveServices();
   const candidates = [
     { id: optionalText(request.data?.rawFileId, 150), folderId: DRIVE_RAW_FOLDER_ID, variant: "raw" },
     { id: optionalText(request.data?.watermarkedFileId, 150), folderId: DRIVE_WATERMARKED_FOLDER_ID, variant: "watermarked" },
@@ -1128,7 +1188,7 @@ exports.cancelGuestPhotoUpload = onCall(driveConfiguration(), async request => {
   for (const item of candidates) {
     if (!item.id) continue;
     try {
-      await verifiedDriveFile(drive, item.id, {
+      await verifiedDriveFile(auth, item.id, {
         folderId: item.folderId,
         uploadId,
         invitationId: pending.invitationId,

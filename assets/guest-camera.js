@@ -57,6 +57,7 @@ let verificationInProgress = false;
 let sessionEpoch = 0;
 let cameraAccess = null;
 let photoUploadQueue = Promise.resolve();
+let queuedPhotoCount = 0;
 let guestPollTimer = null;
 let guestPollBusy = false;
 let landingInvitationDetails = null;
@@ -127,6 +128,7 @@ async function callUploadFunction(name, data, expectedUid) {
 function photoFailureMessage(stage, error) {
   const code = String(error?.code || "");
   if (code.includes("unauthenticated")) return "Camera session expired. Reopen your original invitation. Photo not confirmed.";
+  if (code.includes("permission-denied") && stage==="finalization") return "Files transferred; archive confirmation failed. Photo not counted.";
   if (code.includes("permission-denied")) return "Camera access could not be verified. Reopen your invitation. Photo not confirmed.";
   if (code.includes("resource-exhausted")) return "Photo limit or service quota reached. Photo not confirmed.";
   return ({
@@ -140,16 +142,19 @@ function photoFailureMessage(stage, error) {
 async function uploadCapturedPhoto(detail, session) {
   if (!driveUploadsActive() || !session || cameraAccess !== session) {
     document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed", {
-      detail: {localSequence:detail?.localSequence||0,message:"Camera session changed. Photo not confirmed. Reopen your invitation."}
+      detail: {localSequence:detail?.localSequence||0,filmScope:detail?.filmScope,message:"Camera session changed. Photo not confirmed. Reopen your invitation."}
     }));
     return null;
   }
 
-  const loader = window.WeddingUI?.begin(
-    "Saving this memory…",
-    "Preparing private Google Drive upload.",
-    { blocking: false, delay: 180 }
-  );
+  // The film thumbnail itself displays progress. No page-level saving overlay.
+  const progress = (value,stage) => {
+    if(cameraAccess!==session)return;
+    document.dispatchEvent(new CustomEvent("wedding:photo-progress",{
+      detail:{localSequence:detail.localSequence,filmScope:detail.filmScope,progress:value,stage}
+    }));
+  };
+  progress(8,"preparation");
   let uploadId = "";
   let rawFileId = "";
   let watermarkedFileId = "";
@@ -169,17 +174,17 @@ async function uploadCapturedPhoto(detail, session) {
     uploadId = begin.uploadId;
 
     stage = "raw";
-    window.WeddingUI?.update(loader, "Uploading clean original…", "RAW copy → private wedding Drive.");
+    progress(25,"raw");
     const raw = await uploadWithReceipt(begin.raw.uploadUrl, detail.rawBlob, uploadId, "raw", expectedUid);
     rawFileId = raw.id;
 
     stage = "watermarked";
-    window.WeddingUI?.update(loader, "Uploading wedding copy…", "Filtered and watermarked copy → private wedding Drive.");
+    progress(55,"watermarked");
     const watermarked = await uploadWithReceipt(begin.watermarked.uploadUrl, detail.blob, uploadId, "watermarked", expectedUid);
     watermarkedFileId = watermarked.id;
 
     stage = "finalization";
-    window.WeddingUI?.update(loader, "Finalizing memory…", "Updating the invitation counter and protected photo log.");
+    progress(85,"finalization");
     const finalized = await callUploadFunction(guestAccessConfig.finalizePhotoUploadCallable, {
       uploadId,
       rawFileId,
@@ -197,13 +202,13 @@ async function uploadCapturedPhoto(detail, session) {
         "Memory saved privately · " + finalized.photosRemaining + " frames left";
     }
     document.dispatchEvent(new CustomEvent("wedding:photo-uploaded", {
-      detail:{...finalized,localSequence:detail.localSequence}
+      detail:{...finalized,localSequence:detail.localSequence,filmScope:detail.filmScope}
     }));
     return finalized;
   } catch (error) {
     console.warn("Wedding photo upload failed", stage, error?.code || error?.name || "unknown");
     const message = photoFailureMessage(stage, error);
-    if (uploadId) {
+    if (uploadId && !(rawFileId && watermarkedFileId)) {
       callUploadFunction(guestAccessConfig.cancelPhotoUploadCallable, {
         uploadId,
         rawFileId,
@@ -213,20 +218,20 @@ async function uploadCapturedPhoto(detail, session) {
     if (cameraAccess === session) {
       if (cameraMessage) cameraMessage.textContent = message;
       document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed", {
-        detail: { localSequence: detail?.localSequence || 0, message, stage }
+        detail: { localSequence: detail?.localSequence || 0, filmScope:detail?.filmScope, message, stage }
       }));
     }
     throw error;
-  } finally {
-    if (loader) window.WeddingUI?.end(loader);
   }
 }
 
 function queueCapturedPhoto(detail) {
   const session = cameraAccess;
+  queuedPhotoCount++;
   photoUploadQueue = photoUploadQueue
     .catch(() => {})
-    .then(() => uploadCapturedPhoto(detail, session));
+    .then(() => uploadCapturedPhoto(detail, session))
+    .finally(()=>{queuedPhotoCount=Math.max(0,queuedPhotoCount-1);});
   return photoUploadQueue;
 }
 
@@ -265,11 +270,12 @@ function modalShow(message, state = "") {
 }
 
 async function refreshSharedFilm() {
-  if (!secureGuestEnabled || cameraSession.hidden || document.hidden || guestPollBusy) return;
+  if (!secureGuestEnabled || cameraSession.hidden || document.hidden || guestPollBusy || queuedPhotoCount) return;
+  const pollSession=cameraAccess;
   guestPollBusy=true;
   try {
     const result=await checkRememberedSession();
-    if (!result?.valid) return;
+    if (!result?.valid || cameraAccess!==pollSession || queuedPhotoCount) return;
 
     if (cameraAccess) {
       cameraAccess.cameraOpen=result.cameraOpen === true;
@@ -283,7 +289,7 @@ async function refreshSharedFilm() {
       show("Your invitation is still valid, but camera access is closed.");
     }
   } catch(error) {
-    if (String(error?.code || "").includes("permission-denied")) {
+    if (cameraAccess===pollSession && String(error?.code || "").includes("permission-denied")) {
       cameraMessage.textContent="This camera pass was revoked or expired.";
       leaveCameraMode();
     }
@@ -329,6 +335,8 @@ function enterCameraMode(data = {}) {
       photoLimit: Math.max(1, Number(data.photoLimit || 50)),
       photosUsed: Math.max(0, Number(data.photosUsed || 0)),
       accessCode: data.accessCode || "",
+      filmScope: data.invitationId && data.revision!==undefined && cameraAccess.sessionUid
+        ? [cameraAccess.sessionUid,data.invitationId,data.revision].join(":") : "",
       photosRemaining: Math.max(0, Number(
         data.photosRemaining !== undefined
           ? data.photosRemaining
@@ -664,8 +672,13 @@ async function verifyCode(code, { fromLink = false, switching = false } = {}) {
         : "Invitation verified. The organizer has not opened camera access yet.", "ok");
       return false;
     }
+    // Fetch the server-confirmed invitation identity for refresh-safe previews.
+    // Redemption remains usable if the extra read fails; no local preview is saved then.
+    const identity=await checkRememberedSession().catch(()=>null);
     enterCameraMode({
       ...verified,
+      invitationId:identity?.invitationId,
+      revision:identity?.revision,
       partyLabel: verified.invitation?.partyLabel,
       photoLimit: verified.photoLimit,
       photosUsed: verified.photosUsed,
@@ -783,7 +796,7 @@ window.addEventListener("focus",refreshSharedFilm);
 document.addEventListener("wedding:photo-captured", event => {
   if (driveUploadsActive()) queueCapturedPhoto(event.detail).catch(() => {});
   else document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed",{
-    detail:{localSequence:event.detail?.localSequence||0,message:"Camera access is unavailable. Photo not confirmed."}
+    detail:{localSequence:event.detail?.localSequence||0,filmScope:event.detail?.filmScope,message:"Camera access is unavailable. Photo not confirmed."}
   }));
 });
 
