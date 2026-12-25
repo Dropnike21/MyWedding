@@ -1,4 +1,5 @@
-import { plannerFirestore } from "./planner-firestore.js?v=20261225-nav2";
+import { plannerFirestore } from "./planner-firestore.js?v=20261225-visual1";
+import {mountMediaEditor,HOME_SLOTS,GUIDE_SLOTS} from "./wedding-media.js?v=20261225-visual1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
 "use strict";
@@ -594,7 +595,9 @@ function renderSettings() {
   formField("dateConfirmed","Wedding date status","select",db.settings.dateConfirmed?"Confirmed":"Tentative",true,["Tentative","Confirmed"])+
   formField("venueConfirmed","Venue status","select",db.settings.venueConfirmed?"Confirmed":"Tentative",true,["Tentative","Confirmed"])+
   '<div class="planner-field planner-field-wide"><label for="f-notes">Planning notes</label><textarea id="f-notes" name="notes" rows="4">'+esc(db.settings.notes||"")+'</textarea></div>'+
-  '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save event setup</button><span id="planner-settings-msg"></span></div></form></div>';
+  '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save event setup</button><span id="planner-settings-msg"></span></div></form></div>'+
+  '<section class="planner-card wedding-media-editor" id="home-media-editor"></section>';
+  mountMediaEditor(root.querySelector("#home-media-editor"),HOME_SLOTS).catch(error=>{const panel=root.querySelector("#home-media-editor");if(panel)panel.textContent="Visual editor unavailable: "+error.message;});
   root.querySelector("#planner-settings-form").addEventListener("submit",async e=>{
     e.preventDefault();const fd=new FormData(e.currentTarget);
     if(fd.get("rsvpDeadline")&&fd.get("date")&&fd.get("rsvpDeadline")>fd.get("date")){alert("RSVP deadline must be on or before the wedding date.");return;}
@@ -626,6 +629,8 @@ function renderGuestGuide(){
       '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save guest guide</button><span id="planner-guest-guide-msg"></span></div>'+
     '</form>'+
   '</section>';
+  root.insertAdjacentHTML("beforeend",'<section class="planner-card wedding-media-editor" id="guide-media-editor"></section>');
+  mountMediaEditor(root.querySelector("#guide-media-editor"),GUIDE_SLOTS).catch(error=>{const panel=root.querySelector("#guide-media-editor");if(panel)panel.textContent="Visual editor unavailable: "+error.message;});
   root.querySelector("#planner-guest-guide-form")?.addEventListener("submit",async e=>{
     e.preventDefault();
     const fd=new FormData(e.currentTarget);
@@ -1590,6 +1595,7 @@ document.getElementById("planner-reset").addEventListener("click",async()=>{
 
 function lockPlanner(message="Sign in with your organizer Google account to open the wedding workspace.", canSignIn=true) {
   remoteActive=false;
+  document.dispatchEvent(new CustomEvent("wedding:organizer-access",{detail:{authorized:false}}));
   const gate=document.getElementById("planner-access-gate");
   const shell=document.getElementById("planner-secure-shell");
   const button=document.getElementById("planner-firebase-login");
@@ -1622,6 +1628,7 @@ function lockPlanner(message="Sign in with your organizer Google account to open
 }
 
 function unlockPlanner() {
+  document.dispatchEvent(new CustomEvent("wedding:organizer-access",{detail:{authorized:true}}));
   const gate=document.getElementById("planner-access-gate");
   const shell=document.getElementById("planner-secure-shell");
   if(gate){
