@@ -1432,7 +1432,7 @@ function renderReports(){
   root.querySelectorAll("[data-report]").forEach(b=>b.addEventListener("click",()=>{
     const kind=b.dataset.report;if(!allowedReports(organizerRole).includes(kind))return;
     if(!confirm("Download "+labels[kind]+"? Keep the exported file private."))return;
-    const rows=kind==="budget-summary"?[["Category","Allocated PHP","Projected PHP","Paid PHP","Headroom PHP"],...db.budgetCategories.map(c=>[c.name,num(c.allocated),categoryForecast(c.name),categoryPaid(c.name),num(c.allocated)-categoryForecast(c.name)]),["TOTAL",num(db.settings.budget),totalCommitted(),totalPaid(),num(db.settings.budget)-totalCommitted()]]:reportRows(db,kind);
+    const rows=kind==="budget-summary"?[["Category","Allocated PHP","Projected PHP","Paid PHP","Headroom PHP"],...db.budgetCategories.map(c=>[c.name,num(c.allocated),categoryForecast(c.name),categoryPaid(c.name),num(c.allocated)-categoryForecast(c.name)]),["WEDDING TOTAL (budget vs all forecast)",num(db.settings.budget),totalCommitted(),totalPaid(),num(db.settings.budget)-totalCommitted()]]:reportRows(db,kind);
     const url=URL.createObjectURL(new Blob([csvDocument(rows)],{type:"text/csv;charset=utf-8"}));
     const a=document.createElement("a");a.href=url;a.download="wedding-"+kind+"-"+todayISO()+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
   }));
@@ -1491,6 +1491,8 @@ function updateToolbar(){
 }
 
 document.getElementById("planner-export").addEventListener("click",()=>{
+  if(remoteActive&&organizerRole!=="owner"){alert("Use the role-specific Reports section instead.");return;}
+  if(!confirm("Download the complete private planning backup? Store it securely."))return;
   const blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="mywedding-planner-backup-"+todayISO()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
 });
@@ -1614,6 +1616,7 @@ function applyRoleUI(role){
     signout.addEventListener("click",()=>plannerFirestore.signOut());
   }
   signout.hidden=false;
+  const exportButton=document.getElementById("planner-export");if(exportButton){exportButton.hidden=role!=="owner";exportButton.disabled=role!=="owner";}
   const reset=document.getElementById("planner-reset");
   if(reset){
     reset.hidden=role!=="owner";
