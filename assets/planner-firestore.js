@@ -55,6 +55,7 @@ export class PlannerFirestoreStore {
     this.user = null;
     this.shadow = null;
     this.db = null;
+    this.auth = null;
     this.pending = Promise.resolve();
     this.publicDetailsError = null;
   }
@@ -64,13 +65,17 @@ export class PlannerFirestoreStore {
     enableAppCheck();
     const client = getWeddingClient();
     this.db = getFirestore(client.app);
-    return client.auth;
+    this.auth = client.auth;
+    return this.auth;
   }
 
   onAuth(callback) {
     const auth = this.prepare();
     if (!auth) return () => {};
-    return onAuthStateChanged(auth, callback);
+    return onAuthStateChanged(auth,user=>{
+      if(!user||this.user?.uid!==user.uid){this.user=null;this.role=null;this.shadow=null;this.publicDetailsError=null;}
+      return callback(user);
+    });
   }
 
   async signIn() {
@@ -81,7 +86,7 @@ export class PlannerFirestoreStore {
   }
 
   async signOut() {
-    await this.pending;
+    await this.pending.catch(()=>{});
     const auth = this.prepare();
     this.user=null;this.role=null;this.shadow=null;
     return signOut(auth);
@@ -331,12 +336,12 @@ export class PlannerFirestoreStore {
     const actorUid=this.user?.uid;
     this.pending = this.pending
       .catch(() => {})
-      .then(() => {if(!actorUid||this.user?.uid!==actorUid)throw new Error("Organizer session changed before save.");return this.sync(snapshot);});
+      .then(() => {if(!actorUid||this.user?.uid!==actorUid||this.auth?.currentUser?.uid!==actorUid)throw new Error("Organizer session changed before save.");return this.sync(snapshot);});
     return this.pending;
   }
 
   async sync(data) {
-    if (!this.enabled || !this.user || !this.shadow) throw new Error("Organizer session is unavailable.");
+    if (!this.enabled || !this.user || !this.shadow || this.auth?.currentUser?.uid!==this.user.uid) throw new Error("Organizer session is unavailable.");
     const batch = writeBatch(this.db);
     const changed = [];
 
