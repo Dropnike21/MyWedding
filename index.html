@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
   <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-nav2" />
-  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-organizer1" />
-  <script src="./assets/app.js?v=20261225-visual1-camera4" defer></script>
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-browser1" />
+  <script src="./assets/app.js?v=20261225-visual1-camera5" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -256,6 +256,12 @@
             </details>
             <button type="button" class="button primary guest-invite-continue" id="guest-invitation-continue" disabled>Open wedding camera</button>
             <button type="button" class="guest-invite-enter-manually" id="guest-invitation-enter-code">Enter a different code</button>
+            <aside class="guest-browser-tip" id="guest-browser-tip" hidden>
+              <strong>For a more reliable wedding camera</strong>
+              <p>Open this invitation in Chrome or Safari using Messenger’s menu. If that option is unavailable, copy your private invitation link and paste it into your regular browser.</p>
+              <button type="button" class="button" id="guest-browser-copy">Copy private invitation link</button>
+              <small id="guest-browser-copy-status" role="status" aria-live="polite"></small>
+            </aside>
             <p id="guest-invitation-status" role="status" aria-live="polite"></p>
           </div>
         </section>

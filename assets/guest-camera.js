@@ -1,5 +1,6 @@
 import { guestAccessConfig } from "./guest-config.js?v=20261119-guestdetails1";
 import { getGuestClient, callGuestFunction } from "./firebase-services.js?v=20261119-guestdetails1";
+import {putPendingPhoto,removePendingPhoto,listPendingPhotos} from "./camera-outbox.js?v=20261225-outbox1";
 
 const form = document.getElementById("invitation-form");
 const input = document.getElementById("invitation-code");
@@ -25,6 +26,23 @@ const landingMode=document.getElementById("guest-invitation-mode");
 const landingDate=document.getElementById("guest-invitation-date");
 const landingDateNote=document.getElementById("guest-invitation-date-note");
 const landingStatus=document.getElementById("guest-invitation-status");
+const browserTip=document.getElementById("guest-browser-tip");
+const browserCopy=document.getElementById("guest-browser-copy");
+const browserCopyStatus=document.getElementById("guest-browser-copy-status");
+function inAppBrowser(agent=navigator.userAgent){
+  return /FBAN|FBAV|FB_IAB|Messenger|Instagram/i.test(agent||"");
+}
+browserCopy?.addEventListener("click",async()=>{
+  if(!CODE_PATTERN.test(pendingLinkCode||""))return;
+  const url=new URL(window.location.pathname,window.location.origin);
+  url.hash="camera/"+pendingLinkCode;
+  try{
+    await navigator.clipboard.writeText(url.href);
+    if(browserCopyStatus)browserCopyStatus.textContent="Copied. Open your regular browser and paste the link.";
+  }catch{
+    if(browserCopyStatus)browserCopyStatus.textContent="Copy unavailable. Use Messenger’s menu to open in your browser, or copy the original link from the chat.";
+  }
+});
 const landingDetailsLink=document.getElementById("guest-invitation-details-link");
 const landingSeatSummary=document.getElementById("guest-invitation-seat-summary");
 const landingDetailsToggle=document.getElementById("guest-invitation-details-toggle");
@@ -58,6 +76,8 @@ let sessionEpoch = 0;
 let cameraAccess = null;
 let photoUploadQueue = Promise.resolve();
 let queuedPhotoCount = 0;
+const scheduledCaptures=new Set();
+let restoringOutbox=false;
 let guestPollTimer = null;
 let guestPollBusy = false;
 let landingInvitationDetails = null;
@@ -139,10 +159,30 @@ function photoFailureMessage(stage, error) {
   }[stage] || "Photo upload failed.") + " Photo not confirmed. Please try again.";
 }
 
+function verifiedFilmScope(session){
+  return session?.invitationId&&session.revision!==undefined&&session.sessionUid
+    ?[session.sessionUid,session.invitationId,session.revision].join(":"):"";
+}
+
+async function recoverOrUpload(begin,variant,blob,expectedUid){
+  // A recovered capture first asks Drive whether the file already exists.
+  // Retry only the SAME resumable session, never create another upload ID.
+  if(begin.resuming){
+    try{
+      const receipt=await callUploadFunction("confirmGuestPhotoVariant",{uploadId:begin.uploadId,variant},expectedUid);
+      if(receipt?.id)return receipt;
+      throw new Error("Drive receipt unavailable.");
+    }catch(error){
+      if(error?.code!=="functions/not-found")throw error;
+    }
+  }
+  return uploadWithReceipt(begin[variant].uploadUrl,blob,begin.uploadId,variant,expectedUid);
+}
+
 async function uploadCapturedPhoto(detail, session) {
   if (!driveUploadsActive() || !session || cameraAccess !== session) {
     document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed", {
-      detail: {localSequence:detail?.localSequence||0,filmScope:detail?.filmScope,message:"Camera session changed. Photo not confirmed. Reopen your invitation."}
+      detail: {localSequence:detail?.localSequence||0,captureId:detail?.captureId,filmScope:detail?.filmScope,message:"Camera session changed. Photo not confirmed. Reopen your invitation."}
     }));
     return null;
   }
@@ -151,7 +191,7 @@ async function uploadCapturedPhoto(detail, session) {
   const progress = (value,stage) => {
     if(cameraAccess!==session)return;
     document.dispatchEvent(new CustomEvent("wedding:photo-progress",{
-      detail:{localSequence:detail.localSequence,filmScope:detail.filmScope,progress:value,stage}
+      detail:{localSequence:detail.localSequence,captureId:detail.captureId,filmScope:detail.filmScope,progress:value,stage}
     }));
   };
   progress(8,"preparation");
@@ -164,34 +204,34 @@ async function uploadCapturedPhoto(detail, session) {
   try {
     if (!(detail?.rawBlob instanceof Blob) || !(detail?.blob instanceof Blob)) throw new Error("Photo data unavailable.");
     const begin = await callUploadFunction(guestAccessConfig.beginPhotoUploadCallable, {
+      ...(detail.captureId?{captureId:detail.captureId}:{}),
       rawBytes: detail.rawBlob.size,
       watermarkedBytes: detail.blob.size,
       orientation: detail.orientation || "portrait",
       effect: detail.filter || "natural",
       camera: detail.facingMode === "user" ? "front" : "back",
-      clientCapturedAt: new Date().toISOString(),
+      clientCapturedAt: detail.capturedAt || new Date().toISOString(),
     }, expectedUid);
     uploadId = begin.uploadId;
 
-    stage = "raw";
-    progress(25,"raw");
-    const raw = await uploadWithReceipt(begin.raw.uploadUrl, detail.rawBlob, uploadId, "raw", expectedUid);
-    rawFileId = raw.id;
-
-    stage = "watermarked";
-    progress(55,"watermarked");
-    const watermarked = await uploadWithReceipt(begin.watermarked.uploadUrl, detail.blob, uploadId, "watermarked", expectedUid);
-    watermarkedFileId = watermarked.id;
-
-    stage = "finalization";
-    progress(85,"finalization");
-    const finalized = await callUploadFunction(guestAccessConfig.finalizePhotoUploadCallable, {
-      uploadId,
-      rawFileId,
-      watermarkedFileId,
-    }, expectedUid);
+    let finalized=begin.finalized;
+    if(!finalized){
+      stage = "raw";
+      progress(25,"raw");
+      const raw = await recoverOrUpload(begin,"raw",detail.rawBlob,expectedUid);
+      rawFileId=raw.id;
+      stage = "watermarked";
+      progress(55,"watermarked");
+      const watermarked = await recoverOrUpload(begin,"watermarked",detail.blob,expectedUid);
+      watermarkedFileId=watermarked.id;
+      stage = "finalization";
+      progress(85,"finalization");
+      finalized=await callUploadFunction(guestAccessConfig.finalizePhotoUploadCallable,{uploadId,rawFileId,watermarkedFileId},expectedUid);
+    }
 
     if (!finalized?.ok || !finalized.rawFileId || !finalized.watermarkedFileId) throw new Error("Photo confirmation unavailable.");
+    // Remove private local image bytes ONLY after the server confirmed a pair.
+    if(detail.captureId)await removePendingPhoto(detail.captureId).catch(()=>{});
     if (cameraAccess !== session) return finalized;
     if (cameraAccess) {
       cameraAccess.photosUsed = Number(finalized.photosUsed || cameraAccess.photosUsed || 0);
@@ -202,13 +242,17 @@ async function uploadCapturedPhoto(detail, session) {
         "Memory saved privately · " + finalized.photosRemaining + " frames left";
     }
     document.dispatchEvent(new CustomEvent("wedding:photo-uploaded", {
-      detail:{...finalized,localSequence:detail.localSequence,filmScope:detail.filmScope}
+      detail:{...finalized,localSequence:detail.localSequence,captureId:detail.captureId,filmScope:detail.filmScope}
     }));
     return finalized;
   } catch (error) {
     console.warn("Wedding photo upload failed", stage, error?.code || error?.name || "unknown");
-    const message = photoFailureMessage(stage, error);
-    if (uploadId && !(rawFileId && watermarkedFileId)) {
+    const code=String(error?.code||"");
+    const permanent=code.includes("resource-exhausted")||code.includes("permission-denied")||code.includes("invalid-argument")||code.includes("failed-precondition");
+    // Do not discard a recoverable record on an ambiguous network failure.
+    // Terminal errors stay visible, and locally retained bytes expire on the next access after 24h.
+    const message = photoFailureMessage(stage, error)+(detail.persisted&&!permanent?" Saved on this device; reconnect or reopen the camera to retry.":"");
+    if (!detail.captureId && uploadId && !(rawFileId && watermarkedFileId)) {
       callUploadFunction(guestAccessConfig.cancelPhotoUploadCallable, {
         uploadId,
         rawFileId,
@@ -218,21 +262,53 @@ async function uploadCapturedPhoto(detail, session) {
     if (cameraAccess === session) {
       if (cameraMessage) cameraMessage.textContent = message;
       document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed", {
-        detail: { localSequence: detail?.localSequence || 0, filmScope:detail?.filmScope, message, stage }
+        detail: { localSequence: detail?.localSequence || 0, captureId:detail?.captureId, filmScope:detail?.filmScope, message, stage }
       }));
     }
     throw error;
   }
 }
 
-function queueCapturedPhoto(detail) {
-  const session = cameraAccess;
+function queueCapturedPhoto(detail, {restored=false}={}) {
+  const session=cameraAccess;
+  const scope=verifiedFilmScope(session);
+  const id=detail.captureId;
+  if(id&&scheduledCaptures.has(id))return Promise.resolve();
+  if(id)scheduledCaptures.add(id);
   queuedPhotoCount++;
-  photoUploadQueue = photoUploadQueue
-    .catch(() => {})
-    .then(() => uploadCapturedPhoto(detail, session))
-    .finally(()=>{queuedPhotoCount=Math.max(0,queuedPhotoCount-1);});
+  // Start the IndexedDB write immediately, NOT when the upload reaches the front
+  // of the queue. Wait for the transaction to commit before any network transfer.
+  const saved=restored?Promise.resolve(true):putPendingPhoto(detail,scope).then(()=>true).catch(()=>false);
+  if(restored)document.dispatchEvent(new CustomEvent("wedding:photo-resumed",{
+    detail:{...detail,rawBlob:undefined,blob:undefined,filmScope:scope}
+  }));
+  photoUploadQueue=photoUploadQueue.catch(()=>{}).then(async()=>{
+    const persisted=await saved;
+    if(!persisted&&cameraAccess===session&&cameraMessage)
+      cameraMessage.textContent="Local recovery is unavailable. Keep this browser open until your photographs are saved.";
+    const upload=()=>uploadCapturedPhoto({...detail,persisted,filmScope:scope||detail.filmScope},session);
+    // Web Locks avoid simultaneous transfers from two tabs when available.
+    // The stable server capture ID also protects against duplicate deductions.
+    if(id&&navigator.locks?.request)return navigator.locks.request("mywedding-photo:"+id,upload);
+    return upload();
+  }).finally(()=>{
+    if(id)scheduledCaptures.delete(id);
+    queuedPhotoCount=Math.max(0,queuedPhotoCount-1);
+  });
   return photoUploadQueue;
+}
+async function restorePhotoOutbox(){
+  const session=cameraAccess,scope=verifiedFilmScope(session);
+  if(!scope||!driveUploadsActive()||navigator.onLine===false||restoringOutbox)return;
+  restoringOutbox=true;
+  try{
+    const records=await listPendingPhotos(scope);
+    if(cameraAccess!==session)return;
+    for(const record of records){
+      if(scheduledCaptures.has(record.captureId))continue;
+      queueCapturedPhoto({...record,filmScope:scope},{restored:true}).catch(()=>{});
+    }
+  }catch{}finally{restoringOutbox=false;}
 }
 
 function show(message, state = "") {
@@ -323,7 +399,7 @@ function enterCameraMode(data = {}) {
   cameraSession.dataset.liveUploads = String(driveUploadsActive());
   const fineprint=document.getElementById("camera-fineprint");
   if(fineprint) fineprint.textContent=driveUploadsActive()
-    ? "Photos upload privately to Drive. Only confirmed uploads use a frame."
+    ? "Only confirmed uploads use a frame. Pending photos stay temporarily on this device when recovery storage is available. Reopen the same invitation in the same browser to resume."
     : "Camera access is closed. Ask an organizer to enable this invitation.";
   cameraSession.dataset.photosUsed = String(Math.max(0, Number(data.photosUsed || 0)));
   cameraButton.disabled = !data.cameraOpen;
@@ -335,8 +411,7 @@ function enterCameraMode(data = {}) {
       photoLimit: Math.max(1, Number(data.photoLimit || 50)),
       photosUsed: Math.max(0, Number(data.photosUsed || 0)),
       accessCode: data.accessCode || "",
-      filmScope: data.invitationId && data.revision!==undefined && cameraAccess.sessionUid
-        ? [cameraAccess.sessionUid,data.invitationId,data.revision].join(":") : "",
+      filmScope:verifiedFilmScope(cameraAccess),
       photosRemaining: Math.max(0, Number(
         data.photosRemaining !== undefined
           ? data.photosRemaining
@@ -344,6 +419,7 @@ function enterCameraMode(data = {}) {
       ))
     }
   }));
+  restorePhotoOutbox();
 }
 
 function leaveCameraMode({ focusCode = false } = {}) {
@@ -547,6 +623,8 @@ landingRsvpForm?.addEventListener("submit",async event=>{
 function showInvitationLanding(code) {
   if (!CODE_PATTERN.test(code) || !invitationLanding) return;
   pendingLinkCode=code;
+  if(browserTip)browserTip.hidden=!inAppBrowser();
+  if(browserCopyStatus)browserCopyStatus.textContent="";
   input.value=formatted(code);
   landingCode.textContent=formatted(code);
   if(landingDetailsLink){landingDetailsLink.href="./guest-details.html#"+code;landingDetailsLink.hidden=true;}
@@ -790,13 +868,19 @@ document.addEventListener("wedding:camera-exit-request", () => {
 });
 
 document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden)refreshSharedFilm();
+  if(!document.hidden){refreshSharedFilm();restorePhotoOutbox();}
 });
-window.addEventListener("focus",refreshSharedFilm);
+window.addEventListener("focus",()=>{refreshSharedFilm();restorePhotoOutbox();});
+window.addEventListener("online",restorePhotoOutbox);
+window.addEventListener("beforeunload",event=>{
+  if(!queuedPhotoCount)return;
+  event.preventDefault();
+  event.returnValue="";
+});
 document.addEventListener("wedding:photo-captured", event => {
   if (driveUploadsActive()) queueCapturedPhoto(event.detail).catch(() => {});
   else document.dispatchEvent(new CustomEvent("wedding:photo-upload-failed",{
-    detail:{localSequence:event.detail?.localSequence||0,filmScope:event.detail?.filmScope,message:"Camera access is unavailable. Photo not confirmed."}
+    detail:{localSequence:event.detail?.localSequence||0,captureId:event.detail?.captureId,filmScope:event.detail?.filmScope,message:"Camera access is unavailable. Photo not confirmed."}
   }));
 });
 

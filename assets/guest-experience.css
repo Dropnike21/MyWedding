@@ -37,3 +37,9 @@
 /* A discreet footer entry; the authenticated Studio gate remains unchanged. */
 .organizer-entry{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:5px 12px;border:1px solid currentColor;border-radius:999px;color:inherit;text-decoration:none;font-size:12px;white-space:nowrap;flex-shrink:0}
 .organizer-entry:hover,.organizer-entry:focus-visible{text-decoration:underline;outline-offset:4px}
+
+/* Optional in-app browser guidance, not a forced redirect. */
+.guest-browser-tip{display:grid;gap:8px;padding:14px;margin:12px 0;border:1px solid #d9d8cb;border-radius:12px;background:#fffdf8;color:#34453e;text-align:left;font-size:.85rem}
+.guest-browser-tip[hidden]{display:none!important}
+.guest-browser-tip p{margin:0;line-height:1.5}
+.guest-browser-tip .button{min-height:44px;justify-self:start}
