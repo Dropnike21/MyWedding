@@ -81,7 +81,9 @@ export class PlannerFirestoreStore {
   }
 
   async signOut() {
+    await this.pending;
     const auth = this.prepare();
+    this.user=null;this.role=null;this.shadow=null;
     return signOut(auth);
   }
 
@@ -326,14 +328,15 @@ export class PlannerFirestoreStore {
 
   queue(data) {
     const snapshot = structuredClone(data);
+    const actorUid=this.user?.uid;
     this.pending = this.pending
       .catch(() => {})
-      .then(() => this.sync(snapshot));
+      .then(() => {if(!actorUid||this.user?.uid!==actorUid)throw new Error("Organizer session changed before save.");return this.sync(snapshot);});
     return this.pending;
   }
 
   async sync(data) {
-    if (!this.enabled || !this.user || !this.shadow) return;
+    if (!this.enabled || !this.user || !this.shadow) throw new Error("Organizer session is unavailable.");
     const batch = writeBatch(this.db);
     const changed = [];
 
@@ -367,7 +370,12 @@ export class PlannerFirestoreStore {
       }
     }
 
-    if (!changed.length) return;
+    if (!changed.length) {
+      if(this.publicDetailsError&&this.role==="owner"){
+        try{const current=await getDoc(doc(this.db,"weddings",WEDDING_ID));await this.publishPublicDetails(current.data()?.settings||data.settings)}catch(error){this.publicDetailsError=error;}
+      }
+      return;
+    }
     batch.set(doc(collection(this.db,"weddings",WEDDING_ID,"audit")), {
       actorUid:this.user.uid, role:this.role, action:"update", sections:changed, at:serverTimestamp()
     });
