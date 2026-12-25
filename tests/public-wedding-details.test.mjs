@@ -70,7 +70,8 @@ test("venue map is driven by published Planning Studio values",()=>{
 });
 
 test("current dynamic detail cache version is used",()=>{
-  assert.match(app,/const BUILD = "20261119-invitecopy1"/);
-  assert.match(html,/assets\/app\.js\?v=20261119-invitecopy1/);
-  assert.match(planner,/planner-firestore\.js\?v=20261119-guestdetails1/);
+  const version=app.match(/const BUILD = "([^"]+)"/)?.[1];
+  assert.ok(version);
+  assert.ok(html.includes("assets/app.js?v="+version));
+  assert.ok(planner.includes("planner-firestore.js?v="+version));
 });
