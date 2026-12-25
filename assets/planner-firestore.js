@@ -340,8 +340,14 @@ export class PlannerFirestoreStore {
       for (const [id,record] of after) {
         if (stable(record) !== stable(before.get(id))) {
           if (!this.canWriteSection(name)) throw new Error("Your organizer role cannot edit " + name + ".");
+          // Write only fields actually edited, preserving newer guest RSVPs
+          // and unrelated changes from other organizers.
+          const prior=before.get(id);
+          const patch=prior
+            ? Object.fromEntries(Object.entries(record).filter(([key,value])=>stable(value)!==stable(prior[key])))
+            : record;
           batch.set(doc(this.db,"weddings",WEDDING_ID,name,id), {
-            ...sanitize(record),
+            ...sanitize(patch),
             updatedAt:serverTimestamp(),
             ...(before.has(id)?{}:{createdAt:serverTimestamp()})
           }, {merge:true});
