@@ -480,7 +480,8 @@ function showInvitationLanding(code) {
   pendingLinkCode=code;
   input.value=formatted(code);
   landingCode.textContent=formatted(code);
-  if(landingDetailsLink)landingDetailsLink.href="./guest-details.html#"+code;
+  if(landingDetailsLink){landingDetailsLink.href="./guest-details.html#"+code;landingDetailsLink.hidden=true;}
+  if(landingContinue)landingContinue.disabled=true;
   if(landingSeatSummary)landingSeatSummary.textContent="Checking reserved seats…";
   const recipient=document.getElementById("guest-invitation-recipient");
   if(recipient)recipient.textContent="For our invited guests";
@@ -504,11 +505,15 @@ function showInvitationLanding(code) {
       const seats=Number(response.data?.invitedSeats||1);
       if(landingSeatSummary)landingSeatSummary.textContent=
         seats+" reserved seat"+(seats===1?"":"s")+" for this invitation.";
+      if(landingDetailsLink)landingDetailsLink.hidden=false;
+      if(landingContinue)landingContinue.disabled=false;
       landingStatus.textContent="Invitation verified. View the guest details page first, then return here whenever you're ready to use the wedding camera.";
     })
     .catch(error=>{
-      if(pendingLinkCode===code)landingStatus.textContent=
-        "Invitation details aren't available yet. You can still try to verify the code.";
+      if(pendingLinkCode===code){
+        if(landingContinue)landingContinue.disabled=false;
+        landingStatus.textContent="Invitation details aren't available yet. Try verifying the code or reopen your invitation.";
+      }
       console.warn("Could not load invitation details:",error?.code||error);
     });
 }

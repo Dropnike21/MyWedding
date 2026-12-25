@@ -6,13 +6,21 @@
   <meta name="theme-color" content="#edf2f6" />
   <meta name="description" content="Angela & Joseph's wedding website and photo time capsule." />
   <title>Angela & Joseph | Wedding</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Angela &amp; Joseph | Our Wedding" />
+  <meta property="og:description" content="Join us as we celebrate a beautiful day and make memories together." />
+  <meta property="og:image" content="https://dropnike21.github.io/MyWedding/assets/photos/invitation-landscape.jpg" />
+  <meta property="og:image:width" content="1500" />
+  <meta property="og:image:height" content="1000" />
+  <meta property="og:image:alt" content="Angela and Joseph in their wedding portraits" />
   <link rel="icon" type="image/svg+xml" href="./assets/heart.svg?v=20261108-mobile1" />
   <link rel="stylesheet" href="./assets/styles.css?v=20261119-invitecopy1" />
   <link rel="stylesheet" href="./assets/theme-spring-pastels.css?v=20261101-spring1" />
   <link rel="stylesheet" href="./assets/mobile-layout.css?v=20261108-mobile1" />
   <link rel="stylesheet" href="./assets/camera-portrait.css?v=20261108-guest1" />
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
-  <script src="./assets/app.js?v=20261119-invitecopy1" defer></script>
+  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding2" />
+  <script src="./assets/app.js?v=20261225-wedding2" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -56,11 +64,14 @@
           </div>
           <p class="hero-note">Private guest invitation links, Messenger attendance confirmations and wedding-camera access are managed through Wedding Studio.</p>
         </div>
-        <div class="hero-art" aria-label="Illustration of an instant photograph and wedding flower">
+        <div class="hero-art wedding-portrait-hero">
           <div class="art-ring ring-a"></div><div class="art-ring ring-b"></div>
           <div class="flower flower-one">✳</div><div class="flower flower-two">✻</div>
           <div class="photo-card">
-            <div class="photo-sky"><span class="moon"></span><span class="hill hill-a"></span><span class="hill hill-b"></span><span class="art-heart">♥</span></div>
+            <picture class="photo-sky wedding-hero-picture">
+              <source media="(max-width: 700px)" srcset="./assets/photos/hero-mobile.webp" width="1200" height="1800" />
+              <img src="./assets/photos/hero-desktop.webp" alt="Angela and Joseph standing together in their formal wedding attire" width="1800" height="1200" fetchpriority="high" decoding="async" />
+            </picture>
             <div class="photo-caption">THE BEGINNING OF ALWAYS <span>✦</span></div>
           </div>
           <div class="art-seal"><span>TOGETHER</span><strong id="wedding-date-seal">—</strong><span>FOREVER</span></div>
@@ -74,6 +85,13 @@
         <div class="fact"><div class="fact-eyebrow" id="wedding-venue-heading">WEDDING VENUE</div><div class="fact-value" id="wedding-venue-fact">Venue to be confirmed</div><div class="fact-note" id="wedding-venue-fact-note">Details will appear here once confirmed</div></div>
       </div>
 
+      <section class="wedding-story" aria-labelledby="wedding-story-title">
+        <div class="wedding-story-heading"><span class="eyebrow">OUR STORY</span><h2 id="wedding-story-title">Together, <em>in every moment.</em></h2><p>From everyday laughter to the moments we will remember forever.</p></div>
+        <div class="wedding-story-grid">
+          <figure><img src="./assets/photos/our-story-casual.webp" alt="Angela and Joseph smiling in casual black outfits" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE LITTLE MOMENTS</figcaption></figure>
+          <figure><img src="./assets/photos/our-story-formal.webp" alt="Angela and Joseph holding hands in their wedding attire" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE BEGINNING OF ALWAYS</figcaption></figure>
+        </div>
+      </section>
       <aside class="home-music-card reveal" id="home-music-card" aria-label="Wedding song">
         <div class="home-music-copy">
           <span class="eyebrow">OUR SONG</span>
@@ -123,6 +141,15 @@
         </div>
       </section>
 
+      <section class="wedding-gallery" aria-labelledby="wedding-gallery-title">
+        <div class="wedding-story-heading"><span class="eyebrow">A FEW OF OUR FAVORITES</span><h2 id="wedding-gallery-title">Captured <em>together.</em></h2></div>
+        <div class="wedding-gallery-grid">
+          <figure><img src="./assets/photos/gallery-formal.webp" alt="The couple seated together in a bright studio" width="1400" height="933" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-casual.webp" alt="Angela and Joseph embracing in casual attire" width="1000" height="1500" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-editorial.webp" alt="The couple seated in a dramatic circle of light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-romance.webp" alt="Angela and Joseph sharing an embrace in warm studio light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
+        </div>
+      </section>
       <div class="intro-strip">
         <div class="intro-number">01 / 03</div>
         <div><h2>Made for the moments that matter.</h2><p>Behind the celebration is a thoughtful planning space. On the day itself, guests will have a simple camera experience and an exciting photo reveal.</p></div>
@@ -204,6 +231,7 @@
           <div class="guest-invite-card">
             <span class="guest-invite-crest" aria-hidden="true">A <em>&amp;</em> J</span>
             <span class="guest-invite-eyebrow" id="guest-invitation-mode">YOU'RE INVITED</span>
+            <figure class="wedding-invitation-portrait"><img src="./assets/photos/invitation-cover.webp" alt="Angela holding white flowers as Joseph leans toward her" width="1200" height="1800" loading="lazy" decoding="async" /></figure>
             <h2 id="guest-invitation-title">A day to remember,<br /><em>together.</em></h2>
             <p class="guest-invite-couple">Angela &amp; Joseph</p>
             <div class="guest-invite-rule" aria-hidden="true"></div>
