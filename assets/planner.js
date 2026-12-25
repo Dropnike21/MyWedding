@@ -131,7 +131,7 @@ function save() {
   if(!plannerFirestore.enabled) localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
   if(remoteActive){
     setSyncState("SYNCING");
-    plannerFirestore.queue(db)
+    return plannerFirestore.queue(db)
       .then(()=>{
         // Private records may save before the public-safe website projection
         // is publishable. Do not mislabel that as a failed planning write.
@@ -142,13 +142,16 @@ function save() {
         } else {
           setSyncState("FIREBASE SYNCED");
         }
+        return true;
       })
       .catch(error=>{
         console.error("Planner sync failed",error);
         setSyncState("SYNC ERROR",true);
         alert("Firebase could not confirm that change. It is still visible in this tab, but do not refresh until a later save shows FIREBASE SYNCED.\n\n"+(error?.message||"Unknown sync error"));
+        return false;
       });
   }
+  return Promise.resolve(true);
 }
 function active(records) { return (records || []).filter(x => !x.archived); }
 function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
@@ -263,7 +266,7 @@ function ensureBudgetCategory(name) {
   db.budgetCategories.push({id:uid("b"),name,allocated:0});
 }
 function guestSeats() { return active(db.guests).reduce((s,g)=>s+num(g.seats),0); }
-function confirmedSeats() { return active(db.guests).filter(g=>g.rsvp==="Yes").reduce((s,g)=>s+num(g.confirmed || g.seats),0); }
+function confirmedSeats() { return active(db.guests).filter(g=>g.rsvp==="Yes").reduce((s,g)=>s+Math.min(num(g.seats),Math.max(0,num(g.confirmed))),0); }
 function guestAttendanceSummary(guests) {
   const result={parties:0,seats:0,confirmed:0,pending:0,maybe:0,declined:0,sent:0,followups:0};
   for(const g of active(guests)){
@@ -282,7 +285,7 @@ function guestMatchesFilter(g,filter) {
   if(filter==="Unsent")return !g.invitationSentDate;
   if(filter==="Sent")return Boolean(g.invitationSentDate);
   if(filter==="Follow up")return Boolean(g.invitationSentDate)&&!["Yes","No"].includes(g.rsvp);
-  return filter==="All"||g.rsvp===filter;
+  return filter==="All"||(g.rsvp||"Pending")===filter;
 }
 function planningDeadlines(data) {
   const rows=[];
@@ -440,7 +443,7 @@ function renderOverview() {
     .sort((a,b)=>(a.pickupDate||a.dueDate||"9999").localeCompare(b.pickupDate||b.dueDate||"9999"))
     .slice(0,5);
   root.innerHTML =
-    header("Wedding Overview",remoteActive?"A consolidated view of your live Firebase wedding plan.":"A consolidated view of the plans stored in this browser.","<button class='button primary planner-compact' data-new-view='guests'>+ Add guest</button>")+
+    header("Wedding Overview",remoteActive?"A consolidated view of your live Firebase wedding plan.":"A consolidated view of the plans stored in this browser.",(organizerRole==="finance"?"<button class='button primary planner-compact' data-jump='budget'>Open budget</button>":"<button class='button primary planner-compact' data-new-view='guests'>+ Add guest</button>"))+
     '<div class="planner-metrics">'+
       metric("Days to wedding",daysToWedding(),dateLabel(db.settings.date))+
       metric("Estimated seats",guestSeats(),active(db.guests).length+" guest entries")+
@@ -490,10 +493,11 @@ function renderSettings() {
   formField("rsvpMode","Guest confirmation","select",db.settings.rsvpMode||"Both",true,["Both","Messenger only","Website only"])+
   '<div class="planner-field planner-field-wide"><label for="f-notes">Planning notes</label><textarea id="f-notes" name="notes" rows="4">'+esc(db.settings.notes||"")+'</textarea></div>'+
   '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save event setup</button><span id="planner-settings-msg"></span></div></form></div>';
-  root.querySelector("#planner-settings-form").addEventListener("submit",e=>{
+  root.querySelector("#planner-settings-form").addEventListener("submit",async e=>{
     e.preventDefault();const fd=new FormData(e.currentTarget);
-    db.settings={...db.settings,date:fd.get("date"),budget:num(fd.get("budget")),guestTarget:num(fd.get("guestTarget")),ceremony:String(fd.get("ceremony")||""),venue:String(fd.get("venue")||""),city:String(fd.get("city")||""),rsvpMode:String(fd.get("rsvpMode")||"Both"),notes:String(fd.get("notes")||"")};save();
-    root.querySelector("#planner-settings-msg").textContent=remoteActive?"Saved to Firebase.":"Saved locally.";
+    db.settings={...db.settings,date:fd.get("date"),budget:num(fd.get("budget")),guestTarget:num(fd.get("guestTarget")),ceremony:String(fd.get("ceremony")||""),venue:String(fd.get("venue")||""),city:String(fd.get("city")||""),rsvpMode:String(fd.get("rsvpMode")||"Both"),notes:String(fd.get("notes")||"")};
+    const msg=root.querySelector("#planner-settings-msg");msg.textContent="Saving…";
+    const ok=await save();if(msg.isConnected)msg.textContent=ok?(remoteActive?"Saved to Firebase.":"Saved locally."):"Save not confirmed.";
     updateToolbar();
   });
 }
@@ -518,7 +522,7 @@ function renderGuestGuide(){
       '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save guest guide</button><span id="planner-guest-guide-msg"></span></div>'+
     '</form>'+
   '</section>';
-  root.querySelector("#planner-guest-guide-form")?.addEventListener("submit",e=>{
+  root.querySelector("#planner-guest-guide-form")?.addEventListener("submit",async e=>{
     e.preventDefault();
     const fd=new FormData(e.currentTarget);
     db.settings={
@@ -535,8 +539,8 @@ function renderGuestGuide(){
         contact:String(fd.get("contact")||"").trim()
       }
     };
-    save();
-    root.querySelector("#planner-guest-guide-msg").textContent=remoteActive?"Saved to Firebase.":"Saved locally.";
+    const msg=root.querySelector("#planner-guest-guide-msg");msg.textContent="Saving…";
+    const ok=await save();if(msg.isConnected)msg.textContent=ok?(remoteActive?"Saved to Firebase.":"Saved locally."):"Save not confirmed.";
     updateToolbar();
   });
 }
@@ -585,7 +589,7 @@ function renderEntity(view) {
   root.innerHTML=header(schema.title,schema.subtitle,
       "<button class='button outlined planner-compact' id='planner-archived-toggle'>"+(showArchived?"Hide archived":"Show archived")+"</button>"+
       "<button class='button primary planner-compact' id='planner-new'>+ New "+esc(schema.singular)+"</button>"+
-      (view==="guests"?"<button class='button outlined planner-compact' id='planner-invitation-manage'>Invitations &amp; photo cleanup</button>":""))+
+      (view==="guests"?((remoteActive?"<button class='button outlined planner-compact' id='planner-refresh-guests'>Refresh attendance</button>":"")+(organizerRole==="owner"?"<button class='button outlined planner-compact' id='planner-invitation-manage'>Invitations &amp; photo cleanup</button>":"")):""))+
     (financeSection?financeTabs(view):"")+
     (guestSummary?'<div class="planner-metrics compact">'+metric("Invited parties",guestSummary.parties,guestSummary.seats+" seats reserved")+metric("Confirmed seats",guestSummary.confirmed,guestSummary.pending+" pending · "+guestSummary.maybe+" maybe")+metric("Invitations marked sent",guestSummary.sent,(guestSummary.parties-guestSummary.sent)+" not yet marked sent")+metric("Follow-up parties",guestSummary.followups,guestSummary.declined+" seats declined")+"</div>":"")+
     '<section class="planner-list-card planner-list-card-full"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search '+esc(schema.title.toLowerCase())+'" value="'+esc(search)+'" />'+(view==="guests"?'<label for="guest-filter">Filter</label><select id="guest-filter">'+["All","Unsent","Sent","Follow up","Pending","Yes","Maybe","No"].map(x=>'<option'+(guestFilter===x?' selected':'')+'>'+esc(x)+'</option>').join("")+'</select>':"")+'<span>'+filtered.length+' matching</span></div>'+
@@ -621,6 +625,11 @@ function renderEntity(view) {
     renderEntity(view);
   });
   root.querySelector("#planner-invitation-manage")?.addEventListener("click",()=>switchPlanner("photos"));
+  root.querySelector("#planner-refresh-guests")?.addEventListener("click",async()=>{
+    const token=window.WeddingUI?.begin("Refreshing attendance…","Reading the latest guest responses.",{blocking:true,delay:0});
+    const button=root.querySelector("#planner-refresh-guests");if(button)button.disabled=true;
+    try{db.guests=await plannerFirestore.refreshGuests();if(currentView==="guests")renderEntity(view)}catch(error){alert("Could not refresh attendance. Save pending changes and try again. "+(error?.message||""))}finally{if(button)button.disabled=false;if(token)window.WeddingUI?.end(token)}
+  });
   root.querySelector("#guest-filter")?.addEventListener("change",e=>{guestFilter=e.target.value;selectedId=null;recordModalOpen=false;renderEntity(view)});
   root.querySelector("#planner-archived-toggle").addEventListener("click",()=>{
     showArchived=!showArchived;
@@ -1038,15 +1047,17 @@ function bindInvitationManager() {
     if(area)area.hidden=false;
   };
   const refresh=async()=>{
+    if(remoteActive)db.guests=await plannerFirestore.refreshGuests();
     const result=await run("listInvitations",{});
     const invitations=result.items||[];
     if(!invitations.length){panel.innerHTML='<p class="planner-muted">No invitations issued yet.</p>';return;}
     panel.innerHTML='<div class="planner-table-wrap"><table class="planner-table">'+
-      '<thead><tr><th>Guest / family</th><th>Seats</th><th>Attendance</th><th>Film</th><th>Camera</th><th>Actions</th></tr></thead><tbody>'+
+      '<thead><tr><th>Guest / family</th><th>Seats</th><th>Attendance</th><th>Sent (manual)</th><th>Film</th><th>Camera</th><th>Actions</th></tr></thead><tbody>'+
       invitations.map(item=>{const linked=db.guests.find(g=>g.id===item.sourceGuestId);const attendance=linked?.rsvp||item.rsvp||"Pending";const seats=Number(linked?.seats||item.invitedSeats);const confirmed=Math.min(seats,Number(linked?.confirmed??item.confirmedSeats??0));return '<tr><td>'+esc(linked?.name||item.partyLabel)+
         (item.status==="deleting"?' · DELETION PENDING':'')+
         '</td><td>'+esc(seats)+'</td><td>'+esc(attendance)+
         ((attendance==="Yes")?" · "+esc(confirmed)+"/"+esc(seats):"")+
+        '</td><td>'+dateLabel(linked?.invitationSentDate)+
         '</td><td>'+esc(item.photosUsed)+' / '+esc(item.photoLimit)+
         '</td><td>'+esc(item.cameraAccessEnabled?"Open":"Closed")+
         '</td><td><div class="planner-invite-actions">'+
@@ -1056,6 +1067,7 @@ function bindInvitationManager() {
                 '<button type="button" data-invitation-action="copy-message" data-invitation-id="'+esc(item.id)+'">Copy Messenger message</button>'+
                 '<button type="button" data-invitation-action="open" data-invitation-id="'+esc(item.id)+'">Open invitation</button>'
               : '')+
+            (linked&&!linked.archived&&!linked.invitationSentDate?'<button type="button" data-invitation-action="mark-sent" data-invitation-id="'+esc(item.id)+'">Mark sent</button>':"")+
             '<button type="button" data-invitation-action="camera" data-invitation-id="'+esc(item.id)+'">'+
               (item.cameraAccessEnabled?"Close camera":"Open camera")+'</button>'+
             '<button type="button" data-invitation-action="rotate" data-invitation-id="'+esc(item.id)+'">Regenerate link</button>'
@@ -1069,6 +1081,12 @@ function bindInvitationManager() {
         const item=invitations.find(x=>x.id===button.dataset.invitationId);
         if(!item)return;
         const action=button.dataset.invitationAction;
+        if(action==="mark-sent"){
+          const guest=db.guests.find(g=>g.id===item.sourceGuestId&&!g.archived);if(!guest)return;
+          if(!confirm("Mark this invitation as already sent? This does not send a message."))return;
+          guest.invitationSentDate=todayISO();guest.invitationChannel=guest.invitationChannel||"";
+          setBusy(true);try{if(await save()){await refresh();status.textContent="Invitation marked sent. No message was transmitted.";}}catch(error){status.textContent="Saved status could not be refreshed: "+(error?.message||"")}finally{setBusy(false)}return;
+        }
         const actionLabel=action==="camera"?(item.cameraAccessEnabled?"close":"open"):
           action==="rotate"?"regenerate":action==="copy-link"?"copy link":
           action==="copy-message"?"copy message":action==="open"?"open":"delete";
@@ -1290,6 +1308,7 @@ function renderCurrent() {
 }
 function switchPlanner(view,clear=true){
   if(!["overview","settings","guestguide","budget","photos",...Object.keys(schemas)].includes(view))view="overview";
+  if(remoteActive&&((organizerRole==="finance"&&["settings","guestguide","guests","tasks","timeline","decisions","photos"].includes(view))||(organizerRole==="coordinator"&&["settings","guestguide","photos"].includes(view)))){alert("This section is not available to your organizer role.");return;}
   if(view==="budget" && organizerRole==="coordinator")view="vendors";
   currentView=view;if(clear){selectedId=null;search="";showArchived=false;recordModalOpen=false;savingsModalOpen=false;guestFilter="All";paymentVendorPrefill=""}
   const navView=(view==="vendors"||view==="expenses")?"budget":view;
