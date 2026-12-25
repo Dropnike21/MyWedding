@@ -948,10 +948,10 @@ function bindInvitationManager() {
     if(!invitations.length){panel.innerHTML='<p class="planner-muted">No invitations issued yet.</p>';return;}
     panel.innerHTML='<div class="planner-table-wrap"><table class="planner-table">'+
       '<thead><tr><th>Guest / family</th><th>Seats</th><th>Attendance</th><th>Film</th><th>Camera</th><th>Actions</th></tr></thead><tbody>'+
-      invitations.map(item=>{const linked=db.guests.find(g=>g.id===item.sourceGuestId);const attendance=linked?.rsvp||"Pending";const confirmed=Number(linked?.confirmed||0);return '<tr><td>'+esc(item.partyLabel)+
+      invitations.map(item=>{const linked=db.guests.find(g=>g.id===item.sourceGuestId);const attendance=linked?.rsvp||item.rsvp||"Pending";const seats=Number(linked?.seats||item.invitedSeats);const confirmed=Math.min(seats,Number(linked?.confirmed??item.confirmedSeats??0));return '<tr><td>'+esc(linked?.name||item.partyLabel)+
         (item.status==="deleting"?' · DELETION PENDING':'')+
-        '</td><td>'+esc(item.invitedSeats)+'</td><td>'+esc(attendance)+
-        ((attendance==="Yes")?" · "+esc(confirmed)+"/"+esc(item.invitedSeats):"")+
+        '</td><td>'+esc(seats)+'</td><td>'+esc(attendance)+
+        ((attendance==="Yes")?" · "+esc(confirmed)+"/"+esc(seats):"")+
         '</td><td>'+esc(item.photosUsed)+' / '+esc(item.photoLimit)+
         '</td><td>'+esc(item.cameraAccessEnabled?"Open":"Closed")+
         '</td><td><div class="planner-invite-actions">'+
@@ -990,7 +990,8 @@ function bindInvitationManager() {
             return;
           }
           const value=action==="copy-link"?link:invitationMessage(guest,link);
-          const copied=await copyText(value);
+          displayLink(item.code,guest);
+          const copied=await copyText(value,action==="copy-link"?"#invitation-link-value":"#invitation-message-value");
           status.textContent=copied
             ? (action==="copy-link"?"Invitation link copied for ":"Messenger message copied for ")+item.partyLabel+"."
             : "Your browser blocked automatic copying. Open the invitation panel and copy it manually.";
