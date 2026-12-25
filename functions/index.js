@@ -1148,6 +1148,11 @@ exports.listPhotoUploads = onCall(configuration({}, false), async request => {
  * The transaction reads the session and CURRENT invitation revision, so old
  * sessions cannot edit RSVPs after a code is rotated or revoked.
  */
+function rsvpDeadlinePassed(deadline, now=Date.now()) {
+  if(typeof deadline!=="string"||!/^20\d{2}-\d{2}-\d{2}$/.test(deadline))return false;
+  const localDate=new Date(now+8*3600000).toISOString().slice(0,10);
+  return localDate>deadline;
+}
 exports.respondToInvitation = onCall(configuration({}, false), async request => {
   requireGuest(request);
   const rsvp = enumField(request.data?.rsvp, ["Yes", "No", "Maybe"], "RSVP", "");
@@ -1170,6 +1175,8 @@ exports.respondToInvitation = onCall(configuration({}, false), async request => 
     const details=await tx.get(db.doc("publicWeddingDetails/current"));
     if(details.get("rsvpMode")==="Messenger only")
       throw new HttpsError("failed-precondition","Please confirm attendance through Messenger.");
+    if(rsvpDeadlinePassed(details.get("rsvpDeadline")))
+      throw new HttpsError("failed-precondition","The RSVP deadline has passed. Contact the couple directly.");
     let maxSeats = Number(invitation.get("invitedSeats") || 1);
     const attending = rsvp === "Yes" ? Number(request.data?.attendingSeats) : 0;
 

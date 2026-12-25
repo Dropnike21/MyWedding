@@ -200,12 +200,13 @@ export class PlannerFirestoreStore {
     };
     return {
       date,
-      dateTentative:true,
+      dateTentative:settings?.dateConfirmed!==true,
       ceremony:String(settings?.ceremony || "").trim().slice(0,80),
       venueName:String(settings?.venue || "").trim().slice(0,120),
       city:String(settings?.city || "").trim().slice(0,120),
-      venueTentative:true,
+      venueTentative:settings?.venueConfirmed!==true,
       rsvpMode,
+      rsvpDeadline:/^20\d{2}-\d{2}-\d{2}$/.test(settings?.rsvpDeadline||"")?settings.rsvpDeadline:"",
       guestGuide,
     };
   }
