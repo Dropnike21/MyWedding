@@ -13,6 +13,7 @@ const FALLBACK = Object.freeze({
   city: "",
   venueTentative: true,
   rsvpMode: "Both",
+  rsvpDeadline: "",
   guestGuide: {
     attire:"", whatToWear:"", whatToBring:"", preparation:"",
     arrival:"", venueInstructions:"", transportParking:"", reminders:"", contact:""
@@ -58,6 +59,7 @@ function normalize(data) {
     city: typeof data.city==="string" ? data.city.trim().slice(0,120) : "",
     venueTentative: data.venueTentative !== false,
     rsvpMode: mode,
+    rsvpDeadline:validDate(data.rsvpDeadline)?data.rsvpDeadline:"",
     guestGuide,
   };
 }
@@ -98,7 +100,7 @@ function apply(data) {
     const month=String(Number(details.date.slice(5,7))).padStart(2,"0");
     const day=details.date.slice(8,10);
     put("wedding-big-day",date);
-    put("wedding-big-day-note",weekday+" · "+ceremony);
+    put("wedding-big-day-note",weekday+" · "+ceremony+(details.dateTentative?" · Tentative":""));
     put("wedding-date-seal",month+" · "+day);
   }else{
     put("wedding-big-day","Date to be confirmed");
@@ -108,7 +110,7 @@ function apply(data) {
 
   put("wedding-venue-heading","WEDDING VENUE");
   put("wedding-venue-fact",venue);
-  put("wedding-venue-fact-note",city);
+  put("wedding-venue-fact-note",city+(details.venueName&&details.venueTentative?" · Tentative":""));
   countdown();
 
   document.dispatchEvent(new CustomEvent("wedding:public-details",{

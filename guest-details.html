@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta name="robots" content="noindex,nofollow" />
-  <meta name="referrer" content="no-referrer" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="theme-color" content="#f7f2e8" />
   <title>Guest Details · Angela & Joseph</title>
   <link rel="stylesheet" href="./assets/guest-details.css?v=20261119-guestdetails1" />
-  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-guest-nav" />
-  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-guest-nav" />
+  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-visual1" />
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-visual1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
 </head>
 <body>
   <main class="guest-details-shell">
@@ -18,8 +18,8 @@
         <span>A <em>&amp;</em> J</span>
         <small>THE WEDDING JOURNAL</small>
       </a>
-      <figure class="wedding-details-portrait"><img src="./assets/photos/guest-details.webp" alt="Angela and Joseph" width="1400" height="933" decoding="async" /></figure>
-      <span class="guest-details-kicker">YOUR WEDDING GUIDE</span>
+      <figure class="wedding-details-portrait"><img src="./assets/photos/guest-details.webp" data-media-slot="guideCover" alt="Angela and Joseph smiling at each other" width="1400" height="933" decoding="async" /></figure>
+      <span class="guest-details-kicker">PRIVATE GUEST GUIDE</span>
       <h1>Everything you need<br><em>for our day.</em></h1>
       <p id="guest-details-party">Verifying your invitation…</p>
       <p class="guest-details-status" id="guest-details-status" role="status" aria-live="polite">Loading wedding details…</p>
@@ -35,6 +35,7 @@
         <article><span>Ceremony</span><strong id="details-ceremony">Ceremony to be confirmed</strong></article>
         <article><span>Venue</span><strong id="details-venue">Venue to be confirmed</strong></article>
         <article><span>Location</span><strong id="details-city">Location to be confirmed</strong></article>
+        <article><span>RSVP deadline</span><strong id="details-rsvp-deadline">To be confirmed</strong></article>
         <article><span>Reserved seats</span><strong id="details-seats">—</strong></article>
       </div>
     </section>
@@ -44,6 +45,14 @@
         <span>02</span>
         <div><small>BEFORE YOU GO</small><h2 id="guest-guide-title">Guest guide</h2></div>
       </div>
+      <section id="guest-visual-guide" class="guest-visual-guide" hidden aria-label="Attire inspiration and color palette">
+        <div class="guest-visual-heading"><small>WHAT TO WEAR</small><h3>Dress for the celebration</h3><p>Use these references alongside the dress code below.</p></div>
+        <div class="guest-attire-grid">
+          <figure data-optional-media hidden><img data-media-slot="attire1" alt="Attire reference one" loading="lazy" decoding="async" /><figcaption data-media-caption="attire1" hidden></figcaption></figure>
+          <figure data-optional-media hidden><img data-media-slot="attire2" alt="Attire reference two" loading="lazy" decoding="async" /><figcaption data-media-caption="attire2" hidden></figcaption></figure>
+        </div>
+        <div class="guest-palette" data-optional-media hidden><h4>Our wedding colors</h4><div class="wedding-palette-grid" data-media-slot="palette"></div><p data-media-caption="palette" hidden></p></div>
+      </section>
       <div class="guest-guide-grid" id="guest-guide-grid"></div>
       <p class="guest-guide-empty" id="guest-guide-empty">More guest instructions will appear here once they are finalized.</p>
     </section>
@@ -54,6 +63,8 @@
         <div><small>ATTENDANCE</small><h2 id="guest-rsvp-title">Confirm your attendance</h2></div>
       </div>
 
+      <p id="guest-current-attendance" role="status" hidden></p>
+      <p id="guest-rsvp-deadline-notice" role="status" hidden></p>
       <div class="guest-confirmation-choice" id="guest-messenger-confirmation" hidden>
         <strong>Reply through Messenger</strong>
         <p>You may reply in the Messenger conversation where you received your invitation link. Tell us whether you can attend and how many reserved seats you will use.</p>
@@ -79,10 +90,10 @@
       <span>WHEN THE MOMENT ARRIVES</span>
       <h2>Your invitation is also<br><em>your camera pass.</em></h2>
       <p>Return to the private invitation whenever you're ready to capture wedding-day memories.</p>
-      <a class="guest-camera-link" id="guest-details-camera-link" href="./index.html#camera">Open wedding camera →</a>
+      <a class="guest-camera-link" id="guest-details-camera-link" hidden href="./index.html#camera">Open wedding camera →</a>
     </section>
   </main>
 
-  <script type="module" src="./assets/guest-details.js?v=20261225-guest-nav"></script>
+  <script type="module" src="./assets/guest-details.js?v=20261225-visual1"></script>
 </body>
 </html>

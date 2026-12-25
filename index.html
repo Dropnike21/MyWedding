@@ -6,16 +6,23 @@
   <meta name="theme-color" content="#edf2f6" />
   <meta name="description" content="Angela & Joseph's wedding website and photo time capsule." />
   <title>Angela & Joseph | Wedding</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Angela &amp; Joseph | Our Wedding" />
+  <meta property="og:description" content="Join us as we celebrate a beautiful day and make memories together." />
+  <meta property="og:image" content="https://dropnike21.github.io/MyWedding/assets/photos/invitation-landscape.jpg" />
+  <meta property="og:image:width" content="1500" />
+  <meta property="og:image:height" content="1000" />
+  <meta property="og:image:alt" content="Angela and Joseph in their wedding portraits" />
   <link rel="icon" type="image/svg+xml" href="./assets/heart.svg?v=20261108-mobile1" />
   <link rel="stylesheet" href="./assets/styles.css?v=20261119-invitecopy1" />
   <link rel="stylesheet" href="./assets/theme-spring-pastels.css?v=20261101-spring1" />
   <link rel="stylesheet" href="./assets/mobile-layout.css?v=20261108-mobile1" />
   <link rel="stylesheet" href="./assets/camera-portrait.css?v=20261108-guest1" />
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
-  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-guest-nav" />
-  <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-guest-nav" />
-  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-guest-nav" />
-  <script src="./assets/app.js?v=20261225-guest-nav" defer></script>
+  <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
+  <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-nav2" />
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-visual1" />
+  <script src="./assets/app.js?v=20261225-visual1" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -37,7 +44,7 @@
       <button type="button" data-view="camera" aria-label="Invitation and wedding camera"><span class="nav-full-label">Your invitation</span><span class="nav-mobile-label" aria-hidden="true">Invitation</span></button>
       <button type="button" data-view="system" hidden aria-label="How It Works"><span class="nav-full-label">How It Works</span><span class="nav-mobile-label" aria-hidden="true">Guide</span></button>
     </nav>
-    <span class="build-state"><span class="live-dot"></span> ANGELA &amp; JOSEPH</span>
+    <span class="build-state"><span class="live-dot"></span> PRIVATE WEDDING SITE</span>
   </header>
 
   <button type="button" class="motion-toggle" id="motion-toggle" hidden aria-pressed="false">
@@ -64,8 +71,8 @@
           <div class="flower flower-one">✳</div><div class="flower flower-two">✻</div>
           <div class="photo-card">
             <picture class="photo-sky wedding-hero-picture">
-              <source media="(max-width: 700px)" srcset="./assets/photos/hero-mobile.webp" width="1200" height="1800" />
-              <img src="./assets/photos/hero-desktop.webp" alt="Angela and Joseph standing together in their formal wedding attire" width="1800" height="1200" fetchpriority="high" decoding="async" />
+              <source media="(max-width: 700px)" srcset="./assets/photos/hero-mobile.webp" data-media-slot="heroMobile" width="1200" height="1800" />
+              <img src="./assets/photos/hero-desktop.webp" data-media-slot="heroDesktop" alt="Angela and Joseph standing together in their formal wedding attire" width="1800" height="1200" fetchpriority="high" decoding="async" />
             </picture>
             <div class="photo-caption">THE BEGINNING OF ALWAYS <span>✦</span></div>
           </div>
@@ -83,8 +90,8 @@
       <section class="wedding-story" aria-labelledby="wedding-story-title">
         <div class="wedding-story-heading"><span class="eyebrow">OUR STORY</span><h2 id="wedding-story-title">Together, <em>in every moment.</em></h2><p>From everyday laughter to the moments we will remember forever.</p></div>
         <div class="wedding-story-grid">
-          <figure><img src="./assets/photos/our-story-casual.webp" alt="Angela and Joseph smiling in casual black outfits" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE LITTLE MOMENTS</figcaption></figure>
-          <figure><img src="./assets/photos/our-story-formal.webp" alt="Angela and Joseph holding hands in their wedding attire" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE BEGINNING OF ALWAYS</figcaption></figure>
+          <figure><img src="./assets/photos/our-story-casual.webp" data-media-slot="storyCasual" alt="Angela and Joseph smiling in casual black outfits" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE LITTLE MOMENTS</figcaption></figure>
+          <figure><img src="./assets/photos/our-story-formal.webp" data-media-slot="storyFormal" alt="Angela and Joseph holding hands in their wedding attire" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE BEGINNING OF ALWAYS</figcaption></figure>
         </div>
       </section>
       <aside class="home-music-card reveal" id="home-music-card" aria-label="Wedding song">
@@ -139,10 +146,10 @@
       <section class="wedding-gallery" aria-labelledby="wedding-gallery-title">
         <div class="wedding-story-heading"><span class="eyebrow">A FEW OF OUR FAVORITES</span><h2 id="wedding-gallery-title">Captured <em>together.</em></h2></div>
         <div class="wedding-gallery-grid">
-          <figure><img src="./assets/photos/gallery-formal.webp" alt="The couple seated together in a bright studio" width="1400" height="933" loading="lazy" decoding="async" /></figure>
-          <figure><img src="./assets/photos/gallery-casual.webp" alt="Angela and Joseph embracing in casual attire" width="1000" height="1500" loading="lazy" decoding="async" /></figure>
-          <figure><img src="./assets/photos/gallery-editorial.webp" alt="The couple seated in a dramatic circle of light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
-          <figure><img src="./assets/photos/gallery-romance.webp" alt="Angela and Joseph sharing an embrace in warm studio light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-formal.webp" data-media-slot="gallery1" alt="The couple seated together in a bright studio" width="1400" height="933" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-casual.webp" data-media-slot="gallery2" alt="Angela and Joseph embracing in casual attire" width="1000" height="1500" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-editorial.webp" data-media-slot="gallery3" alt="The couple seated in a dramatic circle of light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
+          <figure><img src="./assets/photos/gallery-romance.webp" data-media-slot="gallery4" alt="Angela and Joseph sharing an embrace in warm studio light" width="1400" height="933" loading="lazy" decoding="async" /></figure>
         </div>
       </section>
       <div class="intro-strip">
@@ -195,7 +202,9 @@
               <option value="photos">Photo archive</option>
               <option value="budget">Budget &amp; spending</option>
               <option value="tasks">Checklist</option>
-              <option value="timeline">Wedding day</option>
+              <option value="operations">Day operations</option>
+              <option value="reports">Reports &amp; exports</option>
+              <option value="timeline">Wedding day timeline</option>
               <option value="decisions">Decisions</option>
             </select>
           </div>
@@ -208,6 +217,8 @@
             <button type="button" class="planner-nav" data-planner-view="photos"><span>▧</span><b>Photo archive</b><small>Guest camera uploads</small></button>
             <button type="button" class="planner-nav" data-planner-view="budget"><span>₱</span><b>Budget &amp; spending</b><small>Suppliers, expenses, payments</small></button>
             <button type="button" class="planner-nav" data-planner-view="tasks"><span>☑</span><b>Checklist</b><small>Tasks & deadlines</small></button>
+            <button type="button" class="planner-nav" data-planner-view="operations"><span>◎</span><b>Day operations</b><small>Arrivals &amp; check-in</small></button>
+            <button type="button" class="planner-nav" data-planner-view="reports"><span>▤</span><b>Reports</b><small>CSV exports</small></button>
             <button type="button" class="planner-nav" data-planner-view="timeline"><span>◷</span><b>Wedding day</b><small>Run of show</small></button>
             <button type="button" class="planner-nav" data-planner-view="decisions"><span>?</span><b>Decisions</b><small>Open choices</small></button>
             <div class="planner-sidebar-note">Manage real invitation links and uploaded photos under Photo archive. Firebase backend deployment is required.</div>
@@ -226,7 +237,7 @@
           <div class="guest-invite-card">
             <span class="guest-invite-crest" aria-hidden="true">A <em>&amp;</em> J</span>
             <span class="guest-invite-eyebrow" id="guest-invitation-mode">YOU'RE INVITED</span>
-            <figure class="wedding-invitation-portrait"><img src="./assets/photos/invitation-cover.webp" alt="Angela and Joseph" width="1200" height="1800" loading="lazy" decoding="async" /></figure>
+            <figure class="wedding-invitation-portrait"><img src="./assets/photos/invitation-cover.webp" data-media-slot="invitationCover" alt="Angela holding white flowers as Joseph leans toward her" width="1200" height="1800" loading="lazy" decoding="async" /></figure>
             <h2 id="guest-invitation-title">A day to remember,<br /><em>together.</em></h2>
             <p class="guest-invite-couple">Angela &amp; Joseph</p>
             <div class="guest-invite-rule" aria-hidden="true"></div>
@@ -236,6 +247,7 @@
             <p class="guest-invite-recipient" id="guest-invitation-recipient">To our invited guests</p>
             <p class="guest-invite-message" id="guest-invitation-message">We would love to celebrate with you. View your guest guide and confirm your attendance, then use your invitation for our wedding camera.</p>
             <p class="guest-invite-seat-summary" id="guest-invitation-seat-summary">Reserved seats will appear here.</p>
+            <p class="guest-invite-small" id="guest-invitation-rsvp-deadline" hidden></p>
             <a class="button outlined guest-invite-details-link" id="guest-invitation-details-link" hidden>View guest guide &amp; RSVP</a>
             <details class="guest-invite-pass"><summary>View your private camera code</summary>
               <span>YOUR PRIVATE CAMERA PASS</span>

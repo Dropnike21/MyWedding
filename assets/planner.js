@@ -1,4 +1,5 @@
-import { plannerFirestore } from "./planner-firestore.js?v=20261119-guestdetails1";
+import { plannerFirestore } from "./planner-firestore.js?v=20261225-visual1";
+import {mountMediaEditor,HOME_SLOTS,GUIDE_SLOTS} from "./wedding-media.js?v=20261225-visual1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
 "use strict";
@@ -8,10 +9,10 @@ const VERSION = 2;
 const root = document.getElementById("planner-workspace");
 if (!root) return;
 
-const money = new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP",maximumFractionDigits:0});
+const money = new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP",minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[ch]));
 const uid = prefix => prefix + "-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(36).slice(2));
-const todayISO = () => new Date().toISOString().slice(0,10);
+const todayISO = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10);
 
 const categories = [
   "Venue + catering","Photo / video","Attire","Bride attire","Groom attire","Rings",
@@ -31,6 +32,9 @@ function seed() {
       city: "",
       guestTarget: 0,
       rsvpMode: "Both",
+      rsvpDeadline: "",
+      dateConfirmed: false,
+      venueConfirmed: false,
       guestGuide: {
         attire: "",
         whatToWear: "",
@@ -42,6 +46,9 @@ function seed() {
         reminders: "",
         contact: ""
       },
+      civilCashAvailable: "",
+      civilMonthlyAngela: 0,
+      civilMonthlyJoseph: 0,
       gardenSavingsTarget: 0,
       gardenSavingsSaved: 0,
       gardenSavingsNotes: "",
@@ -71,6 +78,8 @@ function seed() {
     guests: [],
     vendors: [],
     payments: [],
+    contributions: [],
+    tables: [],
     expenses: [],
     tasks: [],
     timeline: [],
@@ -86,6 +95,8 @@ function load() {
     const data = JSON.parse(raw);
     if (!data || data.version !== VERSION) return seed();
     if (!Array.isArray(data.expenses)) data.expenses = [];
+    if (!Array.isArray(data.contributions)) data.contributions = [];
+    if (!Array.isArray(data.tables)) data.tables = [];
     if (!Array.isArray(data.budgetCategories)) data.budgetCategories = structuredClone(seed().budgetCategories);
     for (const category of seed().budgetCategories) {
       if (!data.budgetCategories.some(item => item.name === category.name)) {
@@ -105,29 +116,40 @@ let search = "";
 let showArchived = false;
 let recordModalOpen = false;
 let savingsModalOpen = false;
+let paymentVendorPrefill = "";
+let guestFilter = "All";
 let remoteActive = false;
 let organizerRole = "local";
 let organizerProfile = null;
+let saveRevision=0;
+let unsavedChanges=false;
+window.addEventListener("beforeunload",event=>{if(remoteActive&&unsavedChanges){event.preventDefault();event.returnValue="";}});
 
 function setSyncState(label,bad=false) {
   const mode=document.querySelector(".planner-mode");
   const note=document.querySelector(".planner-toolbar small");
+  const retry=document.getElementById("planner-retry-save");
+  if(retry)retry.hidden=!(bad||label==="PLANNER SYNCED");
   if(mode){
     mode.innerHTML='<span class="live-dot"></span>'+esc(label);
     mode.classList.toggle("error",bad);
   }
   if(note && remoteActive){
-    note.textContent=bad ? "Sync problem — your browser copy is still preserved." :
-      "Firebase is the primary planner database. Browser storage is only a local cache.";
+    note.textContent=bad ? "Sync problem — unsaved changes remain in this tab. Retry before closing." :
+      label==="SYNCING"?"Saving changes to Firebase…":"Firebase is the primary planner database.";
   }
 }
 
 function save() {
   if(!plannerFirestore.enabled) localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
   if(remoteActive){
+    const revision=++saveRevision;
+    unsavedChanges=true;
     setSyncState("SYNCING");
-    plannerFirestore.queue(db)
+    return plannerFirestore.queue(db)
       .then(()=>{
+        if(revision!==saveRevision)return true;
+        unsavedChanges=false;
         // Private records may save before the public-safe website projection
         // is publishable. Do not mislabel that as a failed planning write.
         if (plannerFirestore.publicDetailsError) {
@@ -137,13 +159,32 @@ function save() {
         } else {
           setSyncState("FIREBASE SYNCED");
         }
+        return true;
       })
       .catch(error=>{
         console.error("Planner sync failed",error);
+        if(revision!==saveRevision)return false;
+        unsavedChanges=true;
         setSyncState("SYNC ERROR",true);
         alert("Firebase could not confirm that change. It is still visible in this tab, but do not refresh until a later save shows FIREBASE SYNCED.\n\n"+(error?.message||"Unknown sync error"));
+        return false;
       });
   }
+  return Promise.resolve(true);
+}
+function budgetIntelligence(data,forecast,paid,vendorCost,expenseCost,confirmed){
+  const budget=Math.max(0,num(data.settings.budget));
+  const allocated=(data.budgetCategories||[]).reduce((n,c)=>n+num(c.allocated),0);
+  const reserve=(data.budgetCategories||[]).filter(c=>c.name==="Contingency").reduce((n,c)=>n+Math.max(0,num(c.allocated)),0);
+  const reserveUsed=(data.vendors||[]).filter(v=>v.category==="Contingency").reduce((n,v)=>n+vendorCost(v),0)+(data.expenses||[]).filter(x=>x.category==="Contingency").reduce((n,x)=>n+expenseCost(x),0);
+  const reserveRemaining=Math.max(0,reserve-reserveUsed);
+  const firm=(data.vendors||[]).filter(v=>!v.archived&&v.status==="Booked"&&v.forecastTreatment!=="Comparison only").reduce((n,v)=>n+Math.max(0,vendorCost(v)-vendorPaid(v)),0)
+    +(data.expenses||[]).filter(x=>!x.archived&&["Ordered","Partially paid","Paid","Received"].includes(x.status)).reduce((n,x)=>n+Math.max(0,expenseCost(x)-num(x.paid)),0);
+  const outstanding=Math.max(0,forecast-paid);
+  const allocatedNames=new Set((data.budgetCategories||[]).map(c=>c.name));
+  const unallocated=(data.vendors||[]).filter(v=>!allocatedNames.has(v.category)).reduce((n,v)=>n+vendorCost(v),0)+(data.expenses||[]).filter(x=>!allocatedNames.has(x.category)).reduce((n,x)=>n+expenseCost(x),0)+orphanPaymentTotal("Paid");
+  const target=Math.max(0,num(data.settings.guestTarget));
+  return {budget,allocated,reserve,reserveUsed,reserveRemaining,headroom:budget-forecast-reserveRemaining,firm,estimated:Math.max(0,outstanding-firm),unallocated,targetCost:target?forecast/target:null,confirmedCost:confirmed>0?forecast/confirmed:null};
 }
 function active(records) { return (records || []).filter(x => !x.archived); }
 function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
@@ -158,17 +199,39 @@ function daysToWedding() {
   if (!Number.isFinite(d)) return "—";
   return Math.max(0,Math.ceil((d-Date.now())/86400000));
 }
+// Preserve paid amounts even when a booking is cancelled; never double-count
+// a supplier's payment schedule as a separate expense.
 function paymentTotal(status) {
   return active(db.payments).filter(p => !status || p.status===status).reduce((s,p)=>s+num(p.amount),0);
 }
+function vendorPaid(v) {
+  return active(db.payments).filter(p=>p.vendorId===v.id && p.status==="Paid").reduce((s,p)=>s+num(p.amount),0);
+}
+function vendorScheduled(v) {
+  return active(db.payments).filter(p=>p.vendorId===v.id && ["Planned","Due"].includes(p.status)).reduce((s,p)=>s+num(p.amount),0);
+}
+function vendorForecast(v) {
+  const paid=vendorPaid(v);
+  if(v.archived || v.status==="Cancelled" || v.forecastTreatment==="Comparison only")return paid;
+  return Math.max(paid+vendorScheduled(v),num(v.agreed)||num(v.quote),paid);
+}
+function orphanPaymentTotal(status) {
+  const ids=new Set((db.vendors||[]).map(v=>v.id));
+  return active(db.payments).filter(p=>!ids.has(p.vendorId)&&p.status===status).reduce((s,p)=>s+num(p.amount),0);
+}
 function vendorCommitted() {
-  return active(db.vendors).reduce((s,v)=>s+num(v.agreed),0);
+  return (db.vendors||[]).reduce((s,v)=>s+vendorForecast(v),0)+orphanPaymentTotal("Paid");
+}
+function expenseForecast(item) {
+  const paid=num(item.paid);
+  if(item.archived||item.status==="Cancelled")return paid;
+  return Math.max(paid,num(item.actualCost)||num(item.expectedCost));
 }
 function expenseCommitted() {
-  return active(db.expenses).reduce((sum,item)=>sum+num(item.actualCost || item.expectedCost),0);
+  return (db.expenses||[]).reduce((sum,item)=>sum+expenseForecast(item),0);
 }
 function expensePaidTotal() {
-  return active(db.expenses).reduce((sum,item)=>sum+num(item.paid),0);
+  return (db.expenses||[]).reduce((sum,item)=>sum+num(item.paid),0);
 }
 function totalCommitted() {
   return vendorCommitted()+expenseCommitted();
@@ -177,7 +240,95 @@ function totalPaid() {
   return paymentTotal("Paid")+expensePaidTotal();
 }
 function expenseBalance(item) {
-  return Math.max(0,num(item.actualCost || item.expectedCost)-num(item.paid));
+  return Math.max(0,expenseForecast(item)-num(item.paid));
+}
+function categoryForecast(name) {
+  return (db.vendors||[]).filter(v=>v.category===name).reduce((sum,v)=>sum+vendorForecast(v),0)
+    +(db.expenses||[]).filter(x=>x.category===name).reduce((sum,x)=>sum+expenseForecast(x),0);
+}
+function categoryPaid(name) {
+  return (db.vendors||[]).filter(v=>v.category===name).reduce((sum,v)=>sum+vendorPaid(v),0)
+    +(db.expenses||[]).filter(x=>x.category===name).reduce((sum,x)=>sum+num(x.paid),0);
+}
+function upcomingFinance() {
+  const vendors=active(db.vendors).filter(v=>v.status!=="Cancelled"&&v.forecastTreatment!=="Comparison only");
+  const ids=new Set(vendors.map(v=>v.id));
+  return [
+    ...active(db.payments).filter(p=>["Planned","Due"].includes(p.status)&&ids.has(p.vendorId)&&p.dueDate&&num(p.amount)>0)
+      .map(p=>({name:p.description,amount:num(p.amount),dueDate:p.dueDate,source:"Supplier payment"})),
+    ...active(db.expenses).filter(x=>x.status!=="Cancelled"&&x.dueDate&&expenseBalance(x)>0)
+      .map(x=>({name:x.name,amount:expenseBalance(x),dueDate:x.dueDate,source:"Direct expense"}))
+  ].sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
+}
+// Cash-on-hand is entered as of today; monthly contributions are forecasts,
+// not transactions. The current month's contribution is already reflected in cash.
+function fundingPlan(settings, forecast, paid, dueItems, today) {
+  const known=settings.civilCashAvailable!==""&&settings.civilCashAvailable!=null;
+  const cash=known?Math.max(0,num(settings.civilCashAvailable)):0;
+  const monthly=Math.max(0,num(settings.civilMonthlyAngela))+Math.max(0,num(settings.civilMonthlyJoseph));
+  const remaining=Math.max(0,forecast-paid);
+  const dated=dueItems.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.dueDate));
+  const scheduled=dated.reduce((sum,x)=>sum+Math.max(0,num(x.amount)),0);
+  const undated=Math.max(0,remaining-scheduled);
+  const monthIndex=d=>Number(d.slice(0,4))*12+Number(d.slice(5,7))-1;
+  const current=monthIndex(today);
+  const wedding=/^\d{4}-\d{2}-\d{2}$/.test(settings.date||"")?settings.date:"";
+  const weddingMonth=wedding?Math.max(current,monthIndex(wedding)):current;
+  const months=Math.max(0,weddingMonth-current);
+  const buckets=new Map();
+  for(const item of dated){
+    const key=Math.max(current,monthIndex(item.dueDate));
+    buckets.set(key,(buckets.get(key)||0)+Math.max(0,num(item.amount)));
+  }
+  const last=Math.min(current+120,Math.max(current+5,weddingMonth,...buckets.keys()));
+  let running=cash;
+  const rows=[];
+  for(let key=current;key<=last;key++){
+    const incoming=key===current?0:monthly;
+    const outgoing=buckets.get(key)||0;
+    running+=incoming-outgoing;
+    rows.push({month:Math.floor(key/12)+"-"+String(key%12+1).padStart(2,"0"),incoming,outgoing,balance:running});
+  }
+  return {known,cash,monthly,remaining,scheduled,undated,months,wedding,rows,
+    gap:Math.max(0,remaining-cash-monthly*months),
+    monthlyNeeded:months?Math.ceil(Math.max(0,remaining-cash)/months*100)/100:null};
+}
+function supplierComparison(vendors) {
+  const grouped=new Map();
+  for(const v of active(vendors)){
+    if(v.status==="Cancelled")continue;
+    const key=v.category||"Uncategorized";
+    if(!grouped.has(key))grouped.set(key,[]);
+    grouped.get(key).push(v);
+  }
+  return [...grouped].map(([category,options])=>({category,options:options.sort((a,b)=>(num(a.quote)>0?num(a.quote):Infinity)-(num(b.quote)>0?num(b.quote):Infinity)||String(a.name).localeCompare(String(b.name)))})).sort((a,b)=>a.category.localeCompare(b.category));
+}
+function contributionTotals(records) {
+  const totals={Civil:{Angela:0,Joseph:0,Other:0,net:0},Garden:{Angela:0,Joseph:0,Other:0,net:0}};
+  for(const r of active(records)){
+    const fund=totals[r.fund];
+    if(!fund||!["Deposit","Withdrawal"].includes(r.direction))continue;
+    const amount=Math.max(0,num(r.amount))*(r.direction==="Withdrawal"?-1:1);
+    const who=["Angela","Joseph"].includes(r.contributor)?r.contributor:"Other";
+    fund[who]+=amount;fund.net+=amount;
+  }
+  return totals;
+}
+function seatingSummary(guests,tables){
+  const normalize=value=>String(value||"").trim().toLowerCase();
+  const groups=new Map(active(tables).map(t=>[normalize(t.name),{id:t.id,name:t.name,capacity:Math.max(0,num(t.capacity)),confirmed:0,reserved:0,checkedIn:0}]));
+  let unassigned=0,confirmed=0,checkedIn=0,dietary=0,unknownTable=0,checkInMismatch=0;
+  for(const g of active(guests)){
+    const yes=g.rsvp==="Yes"?Math.min(Math.max(0,num(g.seats)),Math.max(0,num(g.confirmed))):0;
+    const present=Math.max(0,num(g.checkedIn));
+    confirmed+=yes;checkedIn+=present;
+    if(present>yes)checkInMismatch++;
+    if(yes&&String(g.dietary||"").trim())dietary++;
+    const key=normalize(g.table),group=groups.get(key);
+    if(group){group.confirmed+=yes;group.reserved+=g.rsvp==="No"?0:Math.max(0,num(g.seats));group.checkedIn+=present;}
+    else {unassigned+=yes;if(key)unknownTable+=yes;}
+  }
+  return {groups:[...groups.values()],confirmed,unassigned,unknownTable,checkedIn,dietary,checkInMismatch,capacity:[...groups.values()].reduce((n,t)=>n+t.capacity,0)};
 }
 function ensureBudgetCategory(name) {
   if (!name || db.budgetCategories.some(item=>item.name===name)) return;
@@ -185,7 +336,44 @@ function ensureBudgetCategory(name) {
   db.budgetCategories.push({id:uid("b"),name,allocated:0});
 }
 function guestSeats() { return active(db.guests).reduce((s,g)=>s+num(g.seats),0); }
-function confirmedSeats() { return active(db.guests).filter(g=>g.rsvp==="Yes").reduce((s,g)=>s+num(g.confirmed || g.seats),0); }
+function confirmedSeats() { return active(db.guests).filter(g=>g.rsvp==="Yes").reduce((s,g)=>s+Math.min(num(g.seats),Math.max(0,num(g.confirmed))),0); }
+function guestAttendanceSummary(guests) {
+  const result={parties:0,seats:0,confirmed:0,pending:0,maybe:0,declined:0,sent:0,followups:0};
+  for(const g of active(guests)){
+    result.parties++;
+    const seats=Math.max(0,num(g.seats));result.seats+=seats;
+    if(g.rsvp==="Yes")result.confirmed+=Math.min(seats,Math.max(0,num(g.confirmed)));
+    else if(g.rsvp==="No")result.declined+=seats;
+    else if(g.rsvp==="Maybe")result.maybe+=seats;
+    else result.pending+=seats;
+    if(g.invitationSentDate)result.sent++;
+    if(g.invitationSentDate&&["Pending","Maybe",""].includes(g.rsvp||"Pending"))result.followups++;
+  }
+  return result;
+}
+function guestMatchesFilter(g,filter) {
+  if(filter==="Unsent")return !g.invitationSentDate;
+  if(filter==="Sent")return Boolean(g.invitationSentDate);
+  if(filter==="Follow up")return Boolean(g.invitationSentDate)&&!["Yes","No"].includes(g.rsvp);
+  if(filter==="Dietary notes")return Boolean(String(g.dietary||"").trim());
+  if(filter==="Not checked in")return g.rsvp==="Yes"&&num(g.checkedIn)<num(g.confirmed);
+  return filter==="All"||(g.rsvp||"Pending")===filter;
+}
+function planningDeadlines(data) {
+  const rows=[];
+  const add=(view,record,label,date,kind)=>{if(/^\d{4}-\d{2}-\d{2}$/.test(date||""))rows.push({view,id:record.id,label,date,kind})};
+  for(const t of active(data.tasks))if(t.status!=="Done")add("tasks",t,t.title,t.dueDate,"Task");
+  for(const v of active(data.vendors))if(!["Booked","Cancelled"].includes(v.status)){add("vendors",v,v.name,v.reserveBy,"Booking decision");add("vendors",v,v.name,v.quoteValidUntil,"Quotation expiry");}
+  for(const d of active(data.decisions))if(!["Decided","Deferred"].includes(d.status))add("decisions",d,d.title,d.dueDate,"Decision");
+  for(const x of active(data.expenses))if(x.status!=="Cancelled"){
+    if(Math.max(num(x.actualCost)||num(x.expectedCost),num(x.paid))>num(x.paid))add("expenses",x,x.name,x.dueDate,"Expense payment");
+    if(x.status!=="Received")add("expenses",x,x.name,x.pickupDate,"Pickup / delivery");
+  }
+  for(const g of active(data.guests))if(g.invitationSentDate&&!["Yes","No"].includes(g.rsvp))add("guests",g,g.name,g.followUpDate,"RSVP follow-up");
+  const vendorIds=new Set(active(data.vendors).filter(v=>v.status!=="Cancelled"&&v.forecastTreatment!=="Comparison only").map(v=>v.id));
+  for(const p of active(data.payments))if(["Planned","Due"].includes(p.status)&&vendorIds.has(p.vendorId))add("budget",p,p.description,p.dueDate,"Supplier payment");
+  return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.label.localeCompare(b.label));
+}
 function openTasks() { return active(db.tasks).filter(t=>t.status!=="Done").length; }
 function overdueTasks() {
   return active(db.tasks).filter(t=>t.status!=="Done" && t.dueDate && t.dueDate<todayISO()).length;
@@ -203,10 +391,10 @@ function header(title,sub,actions="") {
 function empty(message){return '<div class="planner-empty"><strong>Nothing here yet.</strong><p>'+esc(message)+'</p></div>';}
 
 function financeTabs(view){
-  const current=view==="vendors"?"vendors":view==="expenses"?"expenses":"budget";
+  const current=["vendors","expenses","contributions"].includes(view)?view:"budget";
   const items=organizerRole==="coordinator"
     ? [["vendors","Suppliers"],["expenses","Direct expenses"]]
-    : [["budget","Summary & payments"],["vendors","Suppliers"],["expenses","Direct expenses"]];
+    : [["budget","Summary & payments"],["vendors","Suppliers"],["expenses","Direct expenses"],["contributions","Contributions"]];
   return '<nav class="planner-finance-tabs" aria-label="Budget and spending sections">'+
     items.map(([key,label])=>'<button type="button" data-finance-view="'+key+'" class="'+(current===key?"active":"")+'"'+(current===key?' aria-current="page"':'')+'>'+label+'</button>').join("")+
     '</nav>';
@@ -218,20 +406,25 @@ function bindFinanceTabs(){
 const schemas = {
   guests:{
     title:"Guests & RSVPs",singular:"guest",collection:"guests",
-    subtitle:"Keep invitations organized and record attendance manually from your Messenger confirmations.",
+    subtitle:"Track invitation distribution, online and Messenger responses, and follow-up dates.",
     fields:[
       ["name","Guest / family name","text",true],
       ["side","Invited by","select",true,["Angela","Joseph","Shared"]],
       ["seats","Estimated seats","number",true],
       ["rsvp","Attendance","select",true,["Pending","Yes","No","Maybe"]],
       ["confirmed","Confirmed attending","number",false],
+      ["invitationSentDate","Invitation sent date (manual)","date",false],
+      ["invitationChannel","Sent via","select",false,["","Messenger","Email","Printed","In person","Other"]],
+      ["followUpDate","Follow-up date","date",false],
       ["relationship","Relationship","select",false,["","Immediate family","Relative","Friend","Coworker","Sponsor","Family group","Other"]],
       ["priority","Priority","select",false,["","Must invite","Preferred","Optional"]],
-      ["table","Reception table","text",false],
+      ["table","Reception table (use registered table name)","text",false],
+      ["dietary","Dietary requirements / allergies (private)","textarea",false],
+      ["checkedIn","Guests checked in (manual count)","number",false],
       ["contact","Contact / Messenger","text",false],
       ["notes","Notes","textarea",false]
     ],
-    columns:[["name","Guest"],["side","Side"],["seats","Seats"],["rsvp","Attendance"],["confirmed","Confirmed"]]
+    columns:[["name","Guest"],["side","Side"],["seats","Seats"],["rsvp","Attendance"],["confirmed","Confirmed"],["invitationSentDate","Sent"],["followUpDate","Follow-up"],["table","Table"],["checkedIn","Checked in"],["dietary","Dietary notes"]]
   },
   vendors:{
     title:"Suppliers & Bookings",singular:"supplier",collection:"vendors",
@@ -241,13 +434,20 @@ const schemas = {
       ["category","Budget category","select",true,categories],
       ["contact","Contact","text",false],
       ["package","Package / inclusions","textarea",false],
+      ["forecastTreatment","Budget treatment","select",false,["","Include","Comparison only"]],
+      ["contractStatus","Contract status","select",false,["","Not requested","Requested","Under review","Signed","Not required"]],
+      ["contractLink","Contract / quotation reference URL","url",false],
+      ["arrivalTime","Wedding-day arrival time","time",false],
+      ["arrivalStatus","Arrival status","select",false,["","Expected","On site","Delayed","Completed"]],
+      ["dayContact","Wedding-day point of contact","text",false],
+      ["quoteValidUntil","Quotation valid until","date",false],
       ["quote","Quotation (PHP)","number",false],
       ["agreed","Agreed cost (PHP)","number",false],
       ["status","Booking status","select",true,["To inquire","Quoted","Considering","Booked","Cancelled"]],
       ["reserveBy","Reserve / decide by","date",false],
       ["notes","Notes","textarea",false]
     ],
-    columns:[["name","Supplier"],["category","Category"],["quote","Quote"],["agreed","Agreed"],["status","Status"]]
+    columns:[["name","Supplier"],["category","Category"],["quote","Quote"],["agreed","Agreed"],["forecastTreatment","Budget treatment"],["contractStatus","Contract"],["status","Status"]]
   },
   expenses:{
     title:"Direct Expenses",singular:"expense",collection:"expenses",
@@ -267,9 +467,28 @@ const schemas = {
       ["pickupDate","Pickup / delivery","date",false],
       ["supplier","Store / seller","text",false],
       ["link","Product / reference link","url",false],
+      ["receiptLink","Receipt reference URL","url",false],
       ["notes","Notes","textarea",false]
     ],
     columns:[["name","Item"],["category","Category"],["forWho","For"],["expectedCost","Expected"],["actualCost","Actual"],["paid","Paid"],["balance","Balance"],["status","Status"]]
+  },
+  contributions:{
+    title:"Contribution ledger",singular:"contribution",collection:"contributions",
+    subtitle:"Record actual deposits and withdrawals separately from planned savings and wedding payments.",
+    fields:[
+      ["name","Description","text",true],["fund","Wedding fund","select",true,["Civil","Garden"]],
+      ["contributor","Contributor","select",true,["Angela","Joseph","Other"]],
+      ["direction","Transaction type","select",true,["Deposit","Withdrawal"]],
+      ["amount","Amount (PHP)","number",true],["transactionDate","Transaction date","date",true],
+      ["receiptLink","Receipt / transfer reference URL","url",false],["notes","Notes","textarea",false]
+    ],
+    columns:[["transactionDate","Date"],["name","Description"],["fund","Fund"],["contributor","Contributor"],["direction","Type"],["amount","Amount"]]
+  },
+  tables:{
+    title:"Reception tables",singular:"table",collection:"tables",
+    subtitle:"Register table names and capacities, then assign those names in guest records. Capacity alerts are advisory.",
+    fields:[["name","Table name / number","text",true],["capacity","Seat capacity","number",true],["notes","Notes","textarea",false]],
+    columns:[["name","Table"],["capacity","Capacity"],["notes","Notes"]]
   },
   tasks:{
     title:"Wedding Checklist",singular:"task",collection:"tasks",
@@ -293,7 +512,7 @@ const schemas = {
       ["title","Activity","text",true],
       ["location","Location","text",false],
       ["owner","Lead / owner","text",false],
-      ["status","Status","select",true,["Draft","Confirmed","Done"]],
+      ["status","Status","select",true,["Draft","Confirmed","In progress","Done","Delayed"]],
       ["notes","Notes","textarea",false]
     ],
     columns:[["time","Time"],["title","Activity"],["location","Location"],["owner","Lead"],["status","Status"]]
@@ -316,6 +535,7 @@ const schemas = {
 function renderOverview() {
   const supplierCommitted=vendorCommitted(), personalCommitted=expenseCommitted();
   const committed=totalCommitted(), paid=totalPaid(), remaining=num(db.settings.budget)-committed;
+  const deadlines=planningDeadlines(db).filter(x=>organizerRole==="finance"?["budget","expenses","vendors"].includes(x.view):organizerRole==="coordinator"?x.view!=="budget":true);
   const recentTasks=active(db.tasks).filter(t=>t.status!=="Done").sort((a,b)=>(a.dueDate||"9999").localeCompare(b.dueDate||"9999")).slice(0,5);
   const decisions=active(db.decisions).filter(d=>d.status!=="Decided").slice(0,4);
   const essentials=active(db.expenses)
@@ -323,15 +543,16 @@ function renderOverview() {
     .sort((a,b)=>(a.pickupDate||a.dueDate||"9999").localeCompare(b.pickupDate||b.dueDate||"9999"))
     .slice(0,5);
   root.innerHTML =
-    header("Wedding Overview",remoteActive?"A consolidated view of your live Firebase wedding plan.":"A consolidated view of the plans stored in this browser.","<button class='button primary planner-compact' data-new-view='guests'>+ Add guest</button>")+
+    header("Wedding Overview",remoteActive?"A consolidated view of your live Firebase wedding plan.":"A consolidated view of the plans stored in this browser.",(organizerRole==="finance"?"<button class='button primary planner-compact' data-jump='budget'>Open budget</button>":"<button class='button primary planner-compact' data-new-view='guests'>+ Add guest</button>"))+
     '<div class="planner-metrics">'+
       metric("Days to wedding",daysToWedding(),dateLabel(db.settings.date))+
       metric("Estimated seats",guestSeats(),active(db.guests).length+" guest entries")+
       metric("Confirmed seats",confirmedSeats(),active(db.guests).filter(g=>g.rsvp==="Yes").length+" accepted invites")+
-      metric("Budget remaining",money.format(remaining),"suppliers + wedding expenses")+
+      metric("Forecast headroom",money.format(remaining),"Budget less projected cost")+
       metric("Amount paid",money.format(paid),"supplier payments + direct expenses")+
       metric("Open tasks",openTasks(),overdueTasks()+" overdue")+
     '</div>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Action center · deadlines</h3><span>'+deadlines.filter(x=>x.date<todayISO()).length+' overdue</span></div><p class="planner-muted">Automatically generated from existing planning records; edit the source record to update its deadline.</p><div class="planner-mini-list">'+(deadlines.length?deadlines.slice(0,12).map(x=>'<button data-open-view="'+esc(x.view)+'" data-open-id="'+esc(x.id)+'"><span>'+esc(x.label)+'</span><small>'+esc(x.kind)+' · '+dateLabel(x.date)+'</small>'+statusBadge(x.date<todayISO()?"Overdue":x.date===todayISO()?"Due today":"Upcoming")+'</button>').join(""):empty("No outstanding dated actions."))+'</div></section>'+
     '<div class="planner-overview-grid">'+
       '<section class="planner-card"><div class="planner-card-head"><h3>Next priorities</h3><button data-jump="tasks">View checklist →</button></div>'+
       (recentTasks.length?'<div class="planner-mini-list">'+recentTasks.map(t=>'<button data-open-view="tasks" data-open-id="'+esc(t.id)+'"><span>'+esc(t.title)+'</span><small>'+dateLabel(t.dueDate)+' · '+esc(t.owner||"Unassigned")+'</small>'+statusBadge(t.status)+'</button>').join("")+'</div>':empty("Add your first planning task."))+'</section>'+
@@ -370,12 +591,20 @@ function renderSettings() {
   formField("venue","Wedding venue","text",db.settings.venue,false)+
   formField("city","City / municipality","text",db.settings.city,false)+
   formField("rsvpMode","Guest confirmation","select",db.settings.rsvpMode||"Both",true,["Both","Messenger only","Website only"])+
+  formField("rsvpDeadline","RSVP deadline (inclusive, Philippine time)","date",db.settings.rsvpDeadline||"")+
+  formField("dateConfirmed","Wedding date status","select",db.settings.dateConfirmed?"Confirmed":"Tentative",true,["Tentative","Confirmed"])+
+  formField("venueConfirmed","Venue status","select",db.settings.venueConfirmed?"Confirmed":"Tentative",true,["Tentative","Confirmed"])+
   '<div class="planner-field planner-field-wide"><label for="f-notes">Planning notes</label><textarea id="f-notes" name="notes" rows="4">'+esc(db.settings.notes||"")+'</textarea></div>'+
-  '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save event setup</button><span id="planner-settings-msg"></span></div></form></div>';
-  root.querySelector("#planner-settings-form").addEventListener("submit",e=>{
+  '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save event setup</button><span id="planner-settings-msg"></span></div></form></div>'+
+  '<section class="planner-card wedding-media-editor" id="home-media-editor"></section>';
+  mountMediaEditor(root.querySelector("#home-media-editor"),HOME_SLOTS).catch(error=>{const panel=root.querySelector("#home-media-editor");if(panel)panel.textContent="Visual editor unavailable: "+error.message;});
+  root.querySelector("#planner-settings-form").addEventListener("submit",async e=>{
     e.preventDefault();const fd=new FormData(e.currentTarget);
-    db.settings={...db.settings,date:fd.get("date"),budget:num(fd.get("budget")),guestTarget:num(fd.get("guestTarget")),ceremony:String(fd.get("ceremony")||""),venue:String(fd.get("venue")||""),city:String(fd.get("city")||""),rsvpMode:String(fd.get("rsvpMode")||"Both"),notes:String(fd.get("notes")||"")};save();
-    root.querySelector("#planner-settings-msg").textContent=remoteActive?"Saved to Firebase.":"Saved locally.";
+    if(fd.get("rsvpDeadline")&&fd.get("date")&&fd.get("rsvpDeadline")>fd.get("date")){alert("RSVP deadline must be on or before the wedding date.");return;}
+    if(fd.get("venueConfirmed")==="Confirmed"&&!String(fd.get("venue")||"").trim()){alert("Enter a venue before confirming it.");return;}
+    db.settings={...db.settings,date:fd.get("date"),budget:num(fd.get("budget")),guestTarget:num(fd.get("guestTarget")),ceremony:String(fd.get("ceremony")||""),venue:String(fd.get("venue")||""),city:String(fd.get("city")||""),rsvpMode:String(fd.get("rsvpMode")||"Both"),rsvpDeadline:String(fd.get("rsvpDeadline")||""),dateConfirmed:fd.get("dateConfirmed")==="Confirmed",venueConfirmed:fd.get("venueConfirmed")==="Confirmed",notes:String(fd.get("notes")||"")};
+    const msg=root.querySelector("#planner-settings-msg");msg.textContent="Saving…";
+    const ok=await save();if(msg.isConnected)msg.textContent=ok?(remoteActive?"Saved to Firebase.":"Saved locally."):"Save not confirmed.";
     updateToolbar();
   });
 }
@@ -400,7 +629,9 @@ function renderGuestGuide(){
       '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save guest guide</button><span id="planner-guest-guide-msg"></span></div>'+
     '</form>'+
   '</section>';
-  root.querySelector("#planner-guest-guide-form")?.addEventListener("submit",e=>{
+  root.insertAdjacentHTML("beforeend",'<section class="planner-card wedding-media-editor" id="guide-media-editor"></section>');
+  mountMediaEditor(root.querySelector("#guide-media-editor"),GUIDE_SLOTS).catch(error=>{const panel=root.querySelector("#guide-media-editor");if(panel)panel.textContent="Visual editor unavailable: "+error.message;});
+  root.querySelector("#planner-guest-guide-form")?.addEventListener("submit",async e=>{
     e.preventDefault();
     const fd=new FormData(e.currentTarget);
     db.settings={
@@ -417,8 +648,8 @@ function renderGuestGuide(){
         contact:String(fd.get("contact")||"").trim()
       }
     };
-    save();
-    root.querySelector("#planner-guest-guide-msg").textContent=remoteActive?"Saved to Firebase.":"Saved locally.";
+    const msg=root.querySelector("#planner-guest-guide-msg");msg.textContent="Saving…";
+    const ok=await save();if(msg.isConnected)msg.textContent=ok?(remoteActive?"Saved to Firebase.":"Saved locally."):"Save not confirmed.";
     updateToolbar();
   });
 }
@@ -429,12 +660,14 @@ function formField(name,label,type,value,required=false,options=null) {
     return '<div class="planner-field"><label for="f-'+name+'">'+esc(label)+(required?' *':'')+'</label><select id="f-'+name+'" name="'+name+'"'+req+'>'+options.map(o=>'<option value="'+esc(o)+'"'+(String(value??"")===String(o)?' selected':'')+'>'+esc(o||"Select…")+'</option>').join("")+'</select></div>';
   }
   if(type==="textarea") return '<div class="planner-field planner-field-wide"><label for="f-'+name+'">'+esc(label)+(required?' *':'')+'</label><textarea id="f-'+name+'" name="'+name+'" rows="3"'+req+'>'+esc(value||"")+'</textarea></div>';
-  const extra=type==="number"?' min="0" step="1"':'';
+  const extra=type==="number"?' min="0" step="'+(["seats","confirmed","quantity","guestTarget","capacity","checkedIn"].includes(name)?"1":"0.01")+'"':'';
   return '<div class="planner-field"><label for="f-'+name+'">'+esc(label)+(required?' *':'')+'</label><input id="f-'+name+'" name="'+name+'" type="'+type+'" value="'+esc(value??"")+'"'+extra+req+' /></div>';
 }
 
 function defaultRecord(view){
-  if(view==="guests") return {name:"",side:"Shared",seats:1,rsvp:"Pending",confirmed:0,relationship:"",priority:"",table:"",contact:"",notes:"",archived:false};
+  if(view==="guests") return {name:"",side:"Shared",seats:1,rsvp:"Pending",confirmed:0,invitationSentDate:"",invitationChannel:"",followUpDate:"",relationship:"",priority:"",table:"",contact:"",notes:"",archived:false};
+  if(view==="contributions") return {name:"",fund:"Civil",contributor:"Angela",direction:"Deposit",amount:0,transactionDate:todayISO(),receiptLink:"",notes:"",archived:false};
+  if(view==="tables") return {name:"",capacity:8,notes:"",archived:false};
   if(view==="vendors") return {name:"",category:categories[0],contact:"",package:"",quote:0,agreed:0,status:"To inquire",reserveBy:"",notes:"",archived:false};
   if(view==="expenses") return {name:"",category:"Rings",forWho:"Both",purchaseType:"Buy",quantity:1,unitCost:0,expectedCost:0,actualCost:0,paid:0,status:"Researching",dueDate:"",pickupDate:"",supplier:"",link:"",notes:"",archived:false};
   if(view==="tasks") return {title:"",workstream:"",owner:"Both",dueDate:"",priority:"Medium",status:"Not started",notes:"",archived:false};
@@ -443,32 +676,43 @@ function defaultRecord(view){
   return {};
 }
 function recordValue(view,field,val){
-  if(["seats","confirmed","quote","agreed","quantity","unitCost","expectedCost","actualCost","paid"].includes(field)) return num(val);
+  if(["seats","confirmed","quote","agreed","quantity","unitCost","expectedCost","actualCost","paid","amount","capacity","checkedIn"].includes(field)) return num(val);
   return String(val??"").trim();
 }
 function cellValue(field,val,record=null){
   if(field==="balance") return money.format(expenseBalance(record||{}));
+  if(field==="forecastTreatment")return esc(val||"Include");
+  if(field==="checkedIn"||field==="confirmed"||field==="seats"||field==="capacity")return esc(num(val));
   if(["quote","agreed","amount","unitCost","expectedCost","actualCost","paid"].includes(field)) return money.format(num(val));
-  if(["dueDate","reserveBy","pickupDate"].includes(field)) return dateLabel(val);
+  if(["dueDate","reserveBy","pickupDate","invitationSentDate","followUpDate","transactionDate","quoteValidUntil"].includes(field)) return dateLabel(val);
   if(["status","rsvp","priority"].includes(field)) return statusBadge(val);
   return esc(val||"—");
 }
 
 function renderEntity(view) {
   const schema=schemas[view], allRecords=db[schema.collection]||[];
-  const financeSection=view==="vendors"||view==="expenses";
+  const financeSection=["vendors","expenses","contributions"].includes(view);
   const records=showArchived ? allRecords : active(allRecords);
+  if(view==="timeline")records.sort((a,b)=>String(a.time||"99:99").localeCompare(String(b.time||"99:99")));
   const selected=allRecords.find(r=>r.id===selectedId)||null;
-  const filtered=records.filter(r=>JSON.stringify(r).toLowerCase().includes(search.toLowerCase()));
+  const filtered=records.filter(r=>JSON.stringify(r).toLowerCase().includes(search.toLowerCase())&&(view!=="guests"||guestMatchesFilter(r,guestFilter)));
+  const guestSummary=view==="guests"?guestAttendanceSummary(db.guests):null;
+  const seating=["guests","tables"].includes(view)?seatingSummary(db.guests,db.tables):null;
+  const ledger=view==="contributions"?contributionTotals(db.contributions):null;
+  const comparisons=view==="vendors"?supplierComparison(db.vendors):null;
   const formRec=selected||defaultRecord(view);
   const editorTitle=selected?esc((selected.name||selected.title||selected.role||schema.singular)):"Add "+esc(schema.singular);
 
   root.innerHTML=header(schema.title,schema.subtitle,
       "<button class='button outlined planner-compact' id='planner-archived-toggle'>"+(showArchived?"Hide archived":"Show archived")+"</button>"+
       "<button class='button primary planner-compact' id='planner-new'>+ New "+esc(schema.singular)+"</button>"+
-      (view==="guests"?"<button class='button outlined planner-compact' id='planner-invitation-manage'>Invitations &amp; photo cleanup</button>":""))+
+      (view==="guests"?((remoteActive?"<button class='button outlined planner-compact' id='planner-refresh-guests'>Refresh attendance</button>":"")+(organizerRole==="owner"?"<button class='button outlined planner-compact' id='planner-invitation-manage'>Invitations &amp; photo cleanup</button>":"")):""))+
     (financeSection?financeTabs(view):"")+
-    '<section class="planner-list-card planner-list-card-full"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search '+esc(schema.title.toLowerCase())+'" value="'+esc(search)+'" /><span>'+filtered.length+' active</span></div>'+
+    (comparisons?'<section class="planner-card"><div class="planner-card-head"><h3>Quotation comparison</h3></div><p class="planner-muted">Compare suppliers within each category. Mark alternative quotations Comparison only to exclude their unpaid costs from the forecast. Confirm package inclusions before selecting a supplier.</p>'+(comparisons.length?comparisons.map(group=>'<h4>'+esc(group.category)+'</h4><div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Supplier</th><th>Quote</th><th>Package</th><th>Valid until</th><th>Contract</th><th>Budget</th></tr></thead><tbody>'+group.options.map(v=>'<tr><td><button data-open-view="vendors" data-open-id="'+esc(v.id)+'">'+esc(v.name)+'</button></td><td>'+(num(v.quote)>0?money.format(v.quote):"Not quoted")+'</td><td>'+esc(v.package||"—")+'</td><td>'+dateLabel(v.quoteValidUntil)+'</td><td>'+esc(v.contractStatus||"—")+'</td><td>'+esc(v.forecastTreatment||"Include")+'</td></tr>').join("")+'</tbody></table></div>').join(""):empty("Add supplier quotations to compare."))+'</section>':"")+
+    (ledger?'<p class="planner-muted">Historical actual deposits minus withdrawals. These are not current cash on hand and are not added to the manual funding balance or counted as expenses. Reconcile cash available separately.</p><div class="planner-metrics compact">'+["Civil","Garden"].map(f=>metric(f+" net contributions",money.format(ledger[f].net),"Angela "+money.format(ledger[f].Angela)+" · Joseph "+money.format(ledger[f].Joseph)+" · Other "+money.format(ledger[f].Other))).join("")+"</div>":"")+
+    (seating?'<section class="planner-card"><div class="planner-card-head"><h3>Seating &amp; check-in</h3><button data-jump="'+(view==="tables"?"guests":"tables")+'">'+(view==="tables"?"Back to guests":"Manage tables")+'</button></div><div class="planner-metrics compact">'+metric("Confirmed / capacity",seating.confirmed+" / "+seating.capacity,"Registered tables")+metric("Unassigned confirmed",seating.unassigned,seating.unknownTable+" at unknown tables")+metric("Checked in",seating.checkedIn,seating.checkInMismatch+" parties with attendance mismatch")+metric("Dietary notes",seating.dietary,"Confirmed parties, not individual meals")+'</div><div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Table</th><th>Capacity</th><th>Reserved</th><th>Confirmed</th><th>Checked in</th><th>Capacity warning</th></tr></thead><tbody>'+seating.groups.map(t=>'<tr><td>'+esc(t.name)+'</td><td>'+t.capacity+'</td><td>'+t.reserved+'</td><td>'+t.confirmed+'</td><td>'+t.checkedIn+'</td><td>'+esc(t.confirmed>t.capacity?"Confirmed over capacity":t.reserved>t.capacity?"Reserved over capacity":"Within capacity")+'</td></tr>').join("")+'</tbody></table></div></section>':"")+
+    (guestSummary?'<div class="planner-metrics compact">'+metric("Invited parties",guestSummary.parties,guestSummary.seats+" seats reserved")+metric("Confirmed seats",guestSummary.confirmed,guestSummary.pending+" pending · "+guestSummary.maybe+" maybe")+metric("Invitations marked sent",guestSummary.sent,(guestSummary.parties-guestSummary.sent)+" not yet marked sent")+metric("Follow-up parties",guestSummary.followups,guestSummary.declined+" seats declined")+"</div>":"")+
+    '<section class="planner-list-card planner-list-card-full"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search '+esc(schema.title.toLowerCase())+'" value="'+esc(search)+'" />'+(view==="guests"?'<label for="guest-filter">Filter</label><select id="guest-filter">'+["All","Unsent","Sent","Follow up","Pending","Yes","Maybe","No","Dietary notes","Not checked in"].map(x=>'<option'+(guestFilter===x?' selected':'')+'>'+esc(x)+'</option>').join("")+'</select>':"")+'<span>'+filtered.length+' matching</span></div>'+
       (filtered.length?'<div class="planner-table-wrap"><table class="planner-table"><thead><tr>'+schema.columns.map(c=>'<th>'+esc(c[1])+'</th>').join("")+'</tr></thead><tbody>'+
         filtered.map(r=>'<tr data-record="'+esc(r.id)+'">'+schema.columns.map(c=>'<td>'+cellValue(c[0],r[c[0]],r)+'</td>').join("")+'</tr>').join("")+
       '</tbody></table></div>':empty("Create the first "+schema.singular+" using + New "+schema.singular+"."))+
@@ -501,6 +745,12 @@ function renderEntity(view) {
     renderEntity(view);
   });
   root.querySelector("#planner-invitation-manage")?.addEventListener("click",()=>switchPlanner("photos"));
+  root.querySelector("#planner-refresh-guests")?.addEventListener("click",async()=>{
+    const token=window.WeddingUI?.begin("Refreshing attendance…","Reading the latest guest responses.",{blocking:true,delay:0});
+    const button=root.querySelector("#planner-refresh-guests");if(button)button.disabled=true;
+    try{db.guests=await plannerFirestore.refreshGuests();if(currentView==="guests")renderEntity(view)}catch(error){alert("Could not refresh attendance. Save pending changes and try again. "+(error?.message||""))}finally{if(button)button.disabled=false;if(token)window.WeddingUI?.end(token)}
+  });
+  root.querySelector("#guest-filter")?.addEventListener("change",e=>{guestFilter=e.target.value;selectedId=null;recordModalOpen=false;renderEntity(view)});
   root.querySelector("#planner-archived-toggle").addEventListener("click",()=>{
     showArchived=!showArchived;
     selectedId=null;
@@ -532,9 +782,19 @@ function renderEntity(view) {
     const fd=new FormData(e.currentTarget), record={...(selected||defaultRecord(view))};
     schema.fields.forEach(f=>record[f[0]]=recordValue(view,f[0],fd.get(f[0])));
     if(view==="guests"){
-      record.seats=Math.max(1,num(record.seats));
-      record.confirmed=record.rsvp==="Yes"?Math.min(record.seats,Math.max(1,num(record.confirmed||record.seats))):0;
+      if(record.followUpDate&&record.invitationSentDate&&record.followUpDate<record.invitationSentDate){alert("Follow-up cannot be before the sent date.");return;}
+      if(!Number.isInteger(record.seats)||record.seats<1||record.seats>30){alert("Enter 1 to 30 seats per invitation.");return;}
+      record.confirmed=record.rsvp==="Yes"?Math.min(record.seats,Math.max(1,Math.trunc(num(record.confirmed||record.seats)))):0;
     }
+    if(view==="contributions"&&(!(record.amount>0)||!record.transactionDate||record.transactionDate>todayISO())){alert("Enter a positive amount and an actual transaction date no later than today.");return;}
+    if(view==="tables"){
+      if(!Number.isInteger(record.capacity)||record.capacity<1||record.capacity>500){alert("Enter a capacity from 1 to 500.");return;}
+      if(active(db.tables).some(t=>t.id!==selected?.id&&t.name.trim().toLowerCase()===record.name.trim().toLowerCase())){alert("A table with this name already exists.");return;}
+      if(selected&&selected.name!==record.name&&active(db.guests).some(g=>String(g.table||"").trim().toLowerCase()===selected.name.trim().toLowerCase())){alert("Reassign guests before renaming this table.");return;}
+    }
+    if(view==="guests"&&(!selected||num(record.checkedIn)!==num(selected.checkedIn))&&(!Number.isInteger(record.checkedIn)||record.checkedIn<0||record.checkedIn>record.confirmed)){alert("Check-in count must be between zero and confirmed attendance.");return;}
+    if(view==="vendors"&&record.forecastTreatment==="Comparison only"&&(record.status==="Booked"||(selected&&vendorScheduled(selected)>0))){alert("Booked suppliers or suppliers with outstanding scheduled payments must stay included in the budget. Resolve the payment schedule first.");return;}
+    if(view==="vendors"&&record.forecastTreatment!=="Comparison only")ensureBudgetCategory(record.category);
     if(view==="expenses"){
       record.quantity=Math.max(1,num(record.quantity)||1);
       record.unitCost=Math.max(0,num(record.unitCost));
@@ -560,7 +820,8 @@ function renderEntity(view) {
 
   const archive=root.querySelector("#planner-archive");
   if(archive) archive.addEventListener("click",()=>{
-    if(!confirm("Archive this "+schema.singular+"? It will be excluded from active summaries but kept in the exported backup."))return;
+    if(view==="tables"&&active(db.guests).some(g=>String(g.table||"").trim().toLowerCase()===selected.name.trim().toLowerCase())){alert("Reassign guests before archiving this table.");return;}
+    if(!confirm("Archive this "+schema.singular+"? "+((view==="vendors"||view==="expenses")?"Future costs will be removed from forecasts, but recorded payments will remain in spending totals.":"It will be excluded from active summaries but kept in the exported backup.")))return;
     selected.archived=true;
     recordModalOpen=false;
     selectedId=null;
@@ -570,6 +831,7 @@ function renderEntity(view) {
   });
   const restore=root.querySelector("#planner-restore");
   if(restore) restore.addEventListener("click",()=>{
+    if(view==="tables"&&active(db.tables).some(t=>t.id!==selected.id&&t.name.trim().toLowerCase()===selected.name.trim().toLowerCase())){alert("A table with that name already exists.");return;}
     selected.archived=false;
     recordModalOpen=false;
     selectedId=null;
@@ -581,16 +843,24 @@ function renderEntity(view) {
     root.querySelectorAll("#planner-entity-form input,#planner-entity-form select,#planner-entity-form textarea,#planner-entity-form button").forEach(x=>x.disabled=true);
   }
   if(financeSection)bindFinanceTabs();
+  bindJumps();
 }
 function renderBudget() {
-  const vendorOptions=active(db.vendors);
+  const vendorOptions=active(db.vendors).filter(v=>v.status!=="Cancelled"&&v.forecastTreatment!=="Comparison only");
   const filtered=active(db.payments).filter(p=>JSON.stringify(p).toLowerCase().includes(search.toLowerCase()));
   const selected=active(db.payments).find(p=>p.id===selectedId)||null;
-  const payment=selected||{vendorId:"",description:"",amount:0,dueDate:"",status:"Planned",paidDate:"",method:"",notes:"",archived:false};
+  const prefill=vendorOptions.find(v=>v.id===paymentVendorPrefill);
+  const payment=selected||{vendorId:prefill?.id||"",description:prefill?"Payment to "+prefill.name:"",amount:0,dueDate:"",status:"Planned",paidDate:"",method:"",notes:"",archived:false};
   const expenseOptions=active(db.expenses);
   const allocated=db.budgetCategories.reduce((s,c)=>s+num(c.allocated),0);
   const supplierCommitted=vendorCommitted(), personalCommitted=expenseCommitted();
   const committed=totalCommitted(), paid=totalPaid();
+  const upcoming=upcomingFinance();
+  const today=todayISO();
+  const overdue=upcoming.filter(x=>x.dueDate<today);
+  const funding=fundingPlan(db.settings,committed,paid,upcoming,today);
+  const insight=budgetIntelligence(db,committed,paid,vendorForecast,expenseForecast,confirmedSeats());
+  const ledger=contributionTotals(db.contributions);
   const gardenGoal=Math.max(0,num(db.settings.gardenSavingsTarget));
   const gardenSaved=Math.max(0,num(db.settings.gardenSavingsSaved));
   const gardenRemaining=Math.max(0,gardenGoal-gardenSaved);
@@ -599,27 +869,47 @@ function renderBudget() {
   root.innerHTML=header(
       "Budget & Spending",
       "One financial hub for category budgets, supplier commitments, direct expenses and payments.",
-      "<button class='button primary planner-compact' id='planner-new-payment'>+ Record payment</button>"
+      "<button class='button outlined planner-compact' data-new-view='vendors'>+ Supplier</button> <button class='button outlined planner-compact' data-new-view='expenses'>+ Direct expense</button> <button class='button primary planner-compact' id='planner-new-payment'>+ Record payment</button>"
     )+
     financeTabs("budget")+
-    '<div class="planner-metrics compact">'+metric("Civil wedding budget",money.format(db.settings.budget),"Current wedding plan")+metric("Allocated",money.format(allocated),(allocated===num(db.settings.budget)?"Balanced":"Difference "+money.format(db.settings.budget-allocated)))+metric("Committed",money.format(committed),"Suppliers + direct expenses")+metric("Paid",money.format(paid),"Current wedding spending")+'</div>'+
-    '<section class="planner-card planner-savings-card"><div class="planner-card-head"><div><span class="eyebrow">FUTURE PLAN</span><h3>Garden Wedding Fund</h3></div><button type="button" id="garden-savings-edit">Update savings</button></div>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Actual contribution history</h3><button data-jump="contributions">Manage ledger →</button></div><div class="planner-metrics compact">'+metric("Civil net contributions",money.format(ledger.Civil.net),"Recorded deposits less withdrawals")+metric("Garden net contributions",money.format(ledger.Garden.net),"Separate future fund")+"</div><p>Historical contributions are not the same as cash available today. Update the funding plan using your reconciled cash balance.</p></section>"+
+    '<div class="planner-metrics compact">'+metric("Civil wedding budget",money.format(db.settings.budget),"Current wedding plan")+metric("Allocated",money.format(allocated),(allocated===num(db.settings.budget)?"Balanced":"Difference "+money.format(db.settings.budget-allocated)))+metric("Projected cost",money.format(committed),"Agreed costs or quotes + direct expenses")+metric("Paid",money.format(paid),"Recorded wedding spending")+metric("Remaining to pay",money.format(Math.max(0,committed-paid)),"Projected cost less paid")+metric("Budget headroom",money.format(num(db.settings.budget)-committed),"Negative means over budget")+'</div>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Budget intelligence</h3><span>Forecast analysis</span></div><div class="planner-metrics compact">'+metric("Booked / ordered balance",money.format(insight.firm),"Unpaid committed costs")+metric("Estimated balance",money.format(insight.estimated),"Unpaid costs not yet booked or ordered")+metric("Contingency remaining",money.format(insight.reserveRemaining),"Allocation less projected contingency costs")+metric("Headroom after reserve",insight.budget?money.format(insight.headroom):"Set budget","Forecast plus unused contingency")+metric("Cost per target guest",insight.targetCost===null?"Set guest target":money.format(insight.targetCost))+metric("Cost per confirmed guest",insight.confirmedCost===null?"No confirmed guests":money.format(insight.confirmedCost))+'</div>'+(insight.unallocated>0?'<p class="planner-muted">Warning: '+money.format(insight.unallocated)+' in projected costs has no matching budget category or belongs to an orphan payment. Review allocations; the overall forecast still includes it.</p>':"")+'<p class="planner-muted">Contingency is a reserve, not an extra transaction. Only the unused allocation is deducted from budget headroom.</p></section>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Civil wedding cash-flow plan</h3><span>Forecast only</span></div>'+
+    '<p class="planner-muted">Enter cash currently reserved for unpaid civil-wedding costs. Monthly contributions are assumed to arrive on the first day of each future month; they are not counted as paid or saved until you update cash on hand. Undated balances are shown separately.</p>'+
+    (organizerRole==="owner"||organizerRole==="local"?'<form id="civil-funding-form" class="planner-form-grid">'+
+    formField("civilCashAvailable","Cash available today (PHP)","number",db.settings.civilCashAvailable??"",true)+
+    formField("civilMonthlyAngela","Angela monthly contribution (PHP)","number",num(db.settings.civilMonthlyAngela))+
+    formField("civilMonthlyJoseph","Joseph monthly contribution (PHP)","number",num(db.settings.civilMonthlyJoseph))+
+    '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save funding plan</button></div></form>':"")+
+    (funding.known?'<div class="planner-metrics compact">'+metric("Cash available",money.format(funding.cash))+metric("Monthly contributions",money.format(funding.monthly))+metric("Unscheduled / undated",money.format(funding.undated),"Not in monthly cash-flow table")+metric("Funding gap",funding.wedding?money.format(funding.gap):"Set wedding date",funding.wedding?"Remaining cost less cash and planned contributions":"")+'</div>'+
+    '<p class="planner-muted">'+(funding.monthlyNeeded===null?"No future contribution months before the wedding date.":"Combined monthly target to cover all projected costs: "+money.format(funding.monthlyNeeded))+'</p>'+
+    '<div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Month</th><th>Planned contributions</th><th>Dated payments</th><th>Projected cash</th></tr></thead><tbody>'+
+    funding.rows.map(x=>'<tr><td>'+esc(x.month)+'</td><td>'+money.format(x.incoming)+'</td><td>'+money.format(x.outgoing)+'</td><td>'+money.format(x.balance)+(x.balance<0?" · Shortfall":"")+'</td></tr>').join("")+'</tbody></table></div>':
+    '<p class="planner-muted">Enter current cash available to calculate funding needs. No savings amount is assumed.</p>')+'</section>'+
+    '<section class="planner-card planner-savings-card"><div class="planner-card-head"><div><span class="eyebrow">FUTURE PLAN</span><h3>Garden Wedding Fund</h3></div>'+(organizerRole==="owner"||organizerRole==="local"?'<button type="button" id="garden-savings-edit">Update savings</button>':"")+'</div>'+
       '<p class="planner-muted">Kept separate from the civil-wedding budget so saving for the future garden celebration does not count as current wedding spending.</p>'+
       '<div class="planner-savings-values"><div><span>Saved</span><strong>'+money.format(gardenSaved)+'</strong></div><div><span>Goal</span><strong>'+(gardenGoal?money.format(gardenGoal):"Set a goal")+'</strong></div><div><span>Still needed</span><strong>'+money.format(gardenRemaining)+'</strong></div></div>'+
       '<div class="planner-progress planner-savings-progress"><i style="width:'+gardenProgress+'%"></i></div>'+
       (db.settings.gardenSavingsNotes?'<p class="planner-savings-note">'+esc(db.settings.gardenSavingsNotes)+'</p>':"")+
     '</section>'+
     '<div class="planner-budget-layout"><section class="planner-card"><div class="planner-card-head"><h3>Category allocation</h3><span>Editable</span></div><div class="planner-allocation-list">'+
-      db.budgetCategories.map(c=>'<label><span>'+esc(c.name)+'</span><input type="number" min="0" step="500" value="'+num(c.allocated)+'" data-budget-id="'+esc(c.id)+'" /></label>').join("")+
+      db.budgetCategories.map(c=>'<label><span>'+esc(c.name)+'<small> · projected '+money.format(categoryForecast(c.name))+' · paid '+money.format(categoryPaid(c.name))+' · '+(num(c.allocated)-categoryForecast(c.name)<0?"over by ":"left ")+money.format(Math.abs(num(c.allocated)-categoryForecast(c.name)))+'</small></span><input type="number" min="0" step="0.01" value="'+num(c.allocated)+'" data-budget-id="'+esc(c.id)+'" /></label>').join("")+
       '</div><div class="planner-allocation-total"><span>Allocation total</span><strong>'+money.format(allocated)+'</strong></div></section>'+
-      '<section class="planner-card"><div class="planner-card-head"><h3>Commitments</h3><span>'+money.format(committed)+'</span></div>'+
+      '<section class="planner-card"><div class="planner-card-head"><h3>Projected spending</h3><span>'+money.format(committed)+'</span></div>'+
         '<div class="planner-budget-lines"><div><span>Suppliers</span><strong>'+money.format(supplierCommitted)+'</strong></div><div><span>Direct expenses</span><strong>'+money.format(personalCommitted)+'</strong></div></div>'+
         '<div class="planner-card-head planner-subhead"><h3>Direct expenses</h3><button data-jump="expenses">Manage expenses →</button></div><div class="planner-mini-list">'+
-        (expenseOptions.length?expenseOptions.slice(0,6).map(x=>'<button data-open-view="expenses" data-open-id="'+esc(x.id)+'"><span>'+esc(x.name)+'</span><small>'+esc(x.category)+'</small><strong>'+money.format(x.actualCost||x.expectedCost)+'</strong></button>').join(""):'<p>No direct wedding expenses yet.</p>')+
+        (expenseOptions.length?expenseOptions.slice(0,6).map(x=>'<button data-open-view="expenses" data-open-id="'+esc(x.id)+'"><span>'+esc(x.name)+'</span><small>'+esc(x.category)+'</small><strong>'+money.format(expenseForecast(x))+'</strong></button>').join(""):'<p>No direct wedding expenses yet.</p>')+
       '</div></section></div>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Supplier balances</h3><button data-jump="vendors">Manage suppliers →</button></div>'+
+      (vendorOptions.length?'<div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Supplier</th><th>Forecast</th><th>Paid</th><th>Remaining</th><th>Not scheduled</th><th>Action</th></tr></thead><tbody>'+
+      vendorOptions.map(v=>{const forecast=vendorForecast(v),paid=vendorPaid(v),balance=Math.max(0,forecast-paid);return '<tr><td><button data-open-view="vendors" data-open-id="'+esc(v.id)+'">'+esc(v.name)+'</button></td><td>'+money.format(forecast)+'</td><td>'+money.format(paid)+'</td><td>'+money.format(balance)+'</td><td>'+money.format(Math.max(0,balance-vendorScheduled(v)))+'</td><td><button data-pay-vendor="'+esc(v.id)+'">Record payment</button></td></tr>'}).join("")+'</tbody></table></div>':empty("Add a supplier to track deposits and balances."))+
+    '</section>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Upcoming &amp; overdue payments</h3><span>'+overdue.length+' overdue · '+money.format(overdue.reduce((sum,x)=>sum+x.amount,0))+'</span></div><div class="planner-mini-list">'+
+      (upcoming.length?upcoming.slice(0,10).map(x=>'<div class="planner-budget-lines"><span>'+esc(x.name)+' · '+esc(x.source)+' · '+(x.dueDate<today?"OVERDUE · ":"")+dateLabel(x.dueDate)+'</span><strong>'+money.format(x.amount)+'</strong></div>').join(""):empty("No outstanding payments with a due date."))+'</div></section>'+
     '<section class="planner-list-card planner-list-card-full planner-payments-list"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search payments" value="'+esc(search)+'" /><span>'+filtered.length+' transactions</span></div>'+
       (filtered.length?'<div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Payment</th><th>Supplier</th><th>Amount</th><th>Due</th><th>Status</th></tr></thead><tbody>'+
-      filtered.map(x=>{const v=vendorOptions.find(v=>v.id===x.vendorId);return '<tr data-payment="'+esc(x.id)+'"><td>'+esc(x.description)+'</td><td>'+esc(v?.name||"—")+'</td><td>'+money.format(x.amount)+'</td><td>'+dateLabel(x.dueDate)+'</td><td>'+statusBadge(x.status)+'</td></tr>'}).join("")+'</tbody></table></div>':empty("Use + Record payment when you are ready to add a deposit or balance."))+
+      filtered.map(x=>{const v=db.vendors.find(v=>v.id===x.vendorId);return '<tr data-payment="'+esc(x.id)+'"><td>'+esc(x.description)+'</td><td>'+esc(v?.name||"—")+'</td><td>'+money.format(x.amount)+'</td><td>'+dateLabel(x.dueDate)+'</td><td>'+statusBadge(x.status)+'</td></tr>'}).join("")+'</tbody></table></div>':empty("Use + Record payment when you are ready to add a deposit or balance."))+
     '</section>'+
     '<dialog class="planner-record-modal" id="garden-savings-modal" aria-labelledby="garden-savings-modal-title">'+
       '<section class="planner-editor-card planner-modal-card">'+
@@ -641,16 +931,17 @@ function renderBudget() {
           '</div>'+
         '</div>'+
         '<form id="planner-payment-form" class="planner-form-grid">'+
-          formField("vendorId","Supplier","select",payment.vendorId,true,[...vendorOptions.map(v=>v.id)])+
+          formField("vendorId","Supplier","select",payment.vendorId,true,["",...vendorOptions.map(v=>v.id),...(payment.vendorId&&!vendorOptions.some(v=>v.id===payment.vendorId)?[payment.vendorId]:[])])+
           formField("description","Description","text",payment.description,true)+formField("amount","Amount (PHP)","number",payment.amount,true)+
           formField("dueDate","Due date","date",payment.dueDate,false)+formField("status","Status","select",payment.status,true,["Planned","Due","Paid","Cancelled"])+
           formField("paidDate","Paid date","date",payment.paidDate,false)+formField("method","Method","select",payment.method,false,["","Cash","Bank transfer","GCash","Maya","Card","Other"])+
-          formField("notes","Notes","textarea",payment.notes,false)+
+          formField("receiptLink","Receipt reference URL","url",payment.receiptLink||"",false)+formField("notes","Notes","textarea",payment.notes,false)+
           '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">'+(selected?"Save payment":"Add payment")+'</button><button class="button subtle" id="planner-cancel" type="button">Cancel</button></div>'+
         '</form>'+
       '</section>'+
     '</dialog>';
 
+  root.querySelector("#civil-funding-form")?.addEventListener("submit",e=>{e.preventDefault();if(!e.currentTarget.reportValidity())return;const fd=new FormData(e.currentTarget);for(const key of ["civilCashAvailable","civilMonthlyAngela","civilMonthlyJoseph"])db.settings[key]=Math.max(0,num(fd.get(key)));save();renderBudget()});
   const savingsModal=root.querySelector("#garden-savings-modal");
   const closeSavings=()=>{
     savingsModalOpen=false;
@@ -691,9 +982,13 @@ function renderBudget() {
   };
 
   const select=root.querySelector("#f-vendorId");
-  if(select){[...select.options].forEach(opt=>{const v=vendorOptions.find(v=>v.id===opt.value);if(v)opt.textContent=v.name})}
+  if(select){[...select.options].forEach(opt=>{const v=db.vendors.find(v=>v.id===opt.value);if(v)opt.textContent=v.name+(v.archived?" (archived)":v.status==="Cancelled"?" (cancelled)":"")})}
 
+  root.querySelectorAll("[data-pay-vendor]").forEach(button=>button.addEventListener("click",()=>{
+    selectedId=null;paymentVendorPrefill=button.dataset.payVendor;recordModalOpen=true;renderBudget();
+  }));
   root.querySelector("#planner-new-payment")?.addEventListener("click",()=>{
+    paymentVendorPrefill="";
     selectedId=null;
     recordModalOpen=true;
     renderBudget();
@@ -728,16 +1023,20 @@ function renderBudget() {
     e.preventDefault();
     if(!e.currentTarget.reportValidity())return;
     const fd=new FormData(e.currentTarget);
+    if(num(fd.get("amount"))<=0){alert("Enter a payment amount greater than zero.");return;}
     const rec=selected||{id:uid("pay"),archived:false};
+    if(!db.vendors.some(v=>v.id===String(fd.get("vendorId")))){alert("Select a valid supplier.");return;}
     rec.vendorId=String(fd.get("vendorId"));
     rec.description=String(fd.get("description")).trim();
     rec.amount=Math.max(0,num(fd.get("amount")));
     rec.dueDate=String(fd.get("dueDate")||"");
     rec.status=String(fd.get("status"));
-    rec.paidDate=String(fd.get("paidDate")||"");
+    rec.paidDate=rec.status==="Paid"?String(fd.get("paidDate")||todayISO()):"";
     rec.method=String(fd.get("method")||"");
     rec.notes=String(fd.get("notes")||"").trim();
+    rec.receiptLink=String(fd.get("receiptLink")||"").trim();
     if(!selected)db.payments.push(rec);
+    paymentVendorPrefill="";
     recordModalOpen=false;
     selectedId=null;
     save();
@@ -746,7 +1045,7 @@ function renderBudget() {
   });
   const archive=root.querySelector("#planner-archive");
   if(archive)archive.addEventListener("click",()=>{
-    if(!confirm("Archive this payment record?"))return;
+    if(!confirm(selected.status==="Paid"?"Archive this paid transaction? This removes the payment from spending totals. Use only to correct a mistaken or duplicate record.":"Archive this payment record?"))return;
     selected.archived=true;
     recordModalOpen=false;
     selectedId=null;
@@ -852,6 +1151,7 @@ function bindInvitationManager() {
       "Venue: "+venue,
       "Location: "+city,
       "Seats reserved: "+seats,
+      ...(db.settings.rsvpDeadline?["RSVP by: "+dateLabel(db.settings.rsvpDeadline)+" (Philippine time)"]:[]),
       "",
       "Open this private link for the full wedding guide — attire, what to bring, preparation, venue instructions, reminders — and your wedding-camera pass:",
       link,
@@ -885,15 +1185,17 @@ function bindInvitationManager() {
     if(area)area.hidden=false;
   };
   const refresh=async()=>{
+    if(remoteActive)db.guests=await plannerFirestore.refreshGuests();
     const result=await run("listInvitations",{});
     const invitations=result.items||[];
     if(!invitations.length){panel.innerHTML='<p class="planner-muted">No invitations issued yet.</p>';return;}
     panel.innerHTML='<div class="planner-table-wrap"><table class="planner-table">'+
-      '<thead><tr><th>Guest / family</th><th>Seats</th><th>Attendance</th><th>Film</th><th>Camera</th><th>Actions</th></tr></thead><tbody>'+
-      invitations.map(item=>{const linked=db.guests.find(g=>g.id===item.sourceGuestId);const attendance=linked?.rsvp||"Pending";const confirmed=Number(linked?.confirmed||0);return '<tr><td>'+esc(item.partyLabel)+
+      '<thead><tr><th>Guest / family</th><th>Seats</th><th>Attendance</th><th>Sent (manual)</th><th>Film</th><th>Camera</th><th>Actions</th></tr></thead><tbody>'+
+      invitations.map(item=>{const linked=db.guests.find(g=>g.id===item.sourceGuestId);const attendance=linked?.rsvp||item.rsvp||"Pending";const seats=Number(linked?.seats||item.invitedSeats);const confirmed=Math.min(seats,Number(linked?.confirmed??item.confirmedSeats??0));return '<tr><td>'+esc(linked?.name||item.partyLabel)+
         (item.status==="deleting"?' · DELETION PENDING':'')+
-        '</td><td>'+esc(item.invitedSeats)+'</td><td>'+esc(attendance)+
-        ((attendance==="Yes")?" · "+esc(confirmed)+"/"+esc(item.invitedSeats):"")+
+        '</td><td>'+esc(seats)+'</td><td>'+esc(attendance)+
+        ((attendance==="Yes")?" · "+esc(confirmed)+"/"+esc(seats):"")+
+        '</td><td>'+dateLabel(linked?.invitationSentDate)+
         '</td><td>'+esc(item.photosUsed)+' / '+esc(item.photoLimit)+
         '</td><td>'+esc(item.cameraAccessEnabled?"Open":"Closed")+
         '</td><td><div class="planner-invite-actions">'+
@@ -903,6 +1205,7 @@ function bindInvitationManager() {
                 '<button type="button" data-invitation-action="copy-message" data-invitation-id="'+esc(item.id)+'">Copy Messenger message</button>'+
                 '<button type="button" data-invitation-action="open" data-invitation-id="'+esc(item.id)+'">Open invitation</button>'
               : '')+
+            (linked&&!linked.archived&&!linked.invitationSentDate?'<button type="button" data-invitation-action="mark-sent" data-invitation-id="'+esc(item.id)+'">Mark sent</button>':"")+
             '<button type="button" data-invitation-action="camera" data-invitation-id="'+esc(item.id)+'">'+
               (item.cameraAccessEnabled?"Close camera":"Open camera")+'</button>'+
             '<button type="button" data-invitation-action="rotate" data-invitation-id="'+esc(item.id)+'">Regenerate link</button>'
@@ -916,6 +1219,12 @@ function bindInvitationManager() {
         const item=invitations.find(x=>x.id===button.dataset.invitationId);
         if(!item)return;
         const action=button.dataset.invitationAction;
+        if(action==="mark-sent"){
+          const guest=db.guests.find(g=>g.id===item.sourceGuestId&&!g.archived);if(!guest)return;
+          if(!confirm("Mark this invitation as already sent? This does not send a message."))return;
+          guest.invitationSentDate=todayISO();guest.invitationChannel=guest.invitationChannel||"";
+          setBusy(true);try{if(await save()){await refresh();status.textContent="Invitation marked sent. No message was transmitted.";}}catch(error){status.textContent="Saved status could not be refreshed: "+(error?.message||"")}finally{setBusy(false)}return;
+        }
         const actionLabel=action==="camera"?(item.cameraAccessEnabled?"close":"open"):
           action==="rotate"?"regenerate":action==="copy-link"?"copy link":
           action==="copy-message"?"copy message":action==="open"?"open":"delete";
@@ -932,7 +1241,8 @@ function bindInvitationManager() {
             return;
           }
           const value=action==="copy-link"?link:invitationMessage(guest,link);
-          const copied=await copyText(value);
+          displayLink(item.code,guest);
+          const copied=await copyText(value,action==="copy-link"?"#invitation-link-value":"#invitation-message-value");
           status.textContent=copied
             ? (action==="copy-link"?"Invitation link copied for ":"Messenger message copied for ")+item.partyLabel+"."
             : "Your browser blocked automatic copying. Open the invitation panel and copy it manually.";
@@ -1125,6 +1435,55 @@ async function renderPhotoArchive() {
   }
 }
 
+// Reports are generated from the signed-in organizer's loaded data only.
+function csvCell(value) {
+  let s=String(value??"");
+  // Prevent spreadsheet formula injection, including leading whitespace.
+  if(typeof value!=="number"&&/^[\s\uFEFF]*[=+\-@\t\r\n]/.test(s))s="'"+s;
+  return '"'+s.replace(/"/g,'""')+'"';
+}
+function csvDocument(rows) {return "\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n")+"\r\n";}
+function reportRows(data,kind){
+  const guests=active(data.guests),vendors=active(data.vendors),expenses=active(data.expenses);
+  if(kind==="guests")return [["Guest / party","Side","Reserved","RSVP","Confirmed","Table","Sent date","Follow-up","Checked in"],...guests.map(g=>[g.name,g.side,num(g.seats),g.rsvp,num(g.confirmed),g.table,g.invitationSentDate,g.followUpDate,num(g.checkedIn)])];
+  if(kind==="catering")return [["Party","Table","Confirmed seats","Dietary notes (party-level)"],...guests.filter(g=>g.rsvp==="Yes"&&num(g.confirmed)>0).map(g=>[g.name,g.table,Math.min(num(g.seats),num(g.confirmed)),g.dietary])];
+  if(kind==="suppliers")return [["Supplier","Category","Status","Quotation PHP","Agreed PHP","Budget treatment","Package","Contract status","Quotation expires","Reserve by","Arrival time","Arrival status"],...vendors.map(v=>[v.name,v.category,v.status,num(v.quote),num(v.agreed),v.forecastTreatment||"Include",v.package,v.contractStatus,v.quoteValidUntil,v.reserveBy,v.arrivalTime,v.arrivalStatus])];
+  if(kind==="contributions")return [["Date","Fund","Contributor","Description","Type","Amount PHP","Receipt reference"],...active(data.contributions).map(r=>[r.transactionDate,r.fund,r.contributor,r.name,r.direction,num(r.amount),r.receiptLink])];
+  if(kind==="expenses")return [["Expense","Category","Status","Expected PHP","Actual PHP","Paid PHP","Due date","Receipt reference","Archived"],...(data.expenses||[]).map(x=>[x.name,x.category,x.status,num(x.expectedCost),num(x.actualCost),num(x.paid),x.dueDate,x.receiptLink,x.archived?"Yes":"No"])];
+  if(kind==="payments")return [["Supplier","Description","Amount PHP","Status","Due date","Paid date","Method","Receipt reference","Archived"],...(data.payments||[]).map(p=>[(data.vendors||[]).find(v=>v.id===p.vendorId)?.name||"Unknown supplier",p.description,num(p.amount),p.status,p.dueDate,p.paidDate,p.method,p.receiptLink,p.archived?"Yes":"No"])];
+  if(kind==="timeline")return [["Time","Activity","Location","Lead","Status","Notes"],...active(data.timeline).slice().sort((a,b)=>String(a.time).localeCompare(String(b.time))).map(t=>[t.time,t.title,t.location,t.owner,t.status,t.notes])];
+  return [];
+}
+function allowedReports(role){
+  return role==="finance"?["suppliers","contributions","expenses","payments","budget-summary"]:role==="coordinator"?["guests","catering","suppliers","timeline"]:["guests","catering","suppliers","contributions","expenses","payments","budget-summary","timeline"];
+}
+function renderReports(){
+  const labels={"guests":"Guest list & attendance","catering":"Catering & dietary summary","suppliers":"Supplier comparison","contributions":"Actual contributions","expenses":"Direct expense ledger","payments":"Supplier payments","budget-summary":"Budget by category","timeline":"Wedding-day run of show"};
+  root.innerHTML=header("Reports & exports","Download a CSV snapshot of the latest data loaded in this organizer session.")+
+    '<section class="planner-card"><p>Files may contain private wedding information. Share only the relevant report with authorized recipients. No invitation codes or guest contact details are included in the guest or catering exports.</p><div class="planner-mini-list">'+allowedReports(organizerRole).map(k=>'<button data-report="'+esc(k)+'"><span>'+esc(labels[k])+'</span><strong>CSV download</strong></button>').join("")+'</div></section>';
+  root.querySelectorAll("[data-report]").forEach(b=>b.addEventListener("click",()=>{
+    const kind=b.dataset.report;if(!allowedReports(organizerRole).includes(kind))return;
+    if(!confirm("Download "+labels[kind]+"? Keep the exported file private."))return;
+    const rows=kind==="budget-summary"?[["Category","Allocated PHP","Projected PHP","Paid PHP","Headroom PHP"],...db.budgetCategories.map(c=>[c.name,num(c.allocated),categoryForecast(c.name),categoryPaid(c.name),num(c.allocated)-categoryForecast(c.name)]),["WEDDING TOTAL (budget vs all forecast)",num(db.settings.budget),totalCommitted(),totalPaid(),num(db.settings.budget)-totalCommitted()]]:reportRows(db,kind);
+    const url=URL.createObjectURL(new Blob([csvDocument(rows)],{type:"text/csv;charset=utf-8"}));
+    const a=document.createElement("a");a.href=url;a.download="wedding-"+kind+"-"+todayISO()+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
+  }));
+}
+function dayOperations(data){
+  const timeline=active(data.timeline).slice().sort((a,b)=>String(a.time||"99:99").localeCompare(String(b.time||"99:99")));
+  const suppliers=active(data.vendors).filter(v=>v.status==="Booked").sort((a,b)=>String(a.arrivalTime||"99:99").localeCompare(String(b.arrivalTime||"99:99")));
+  const next=timeline.find(t=>t.status!=="Done");
+  return {timeline,suppliers,next,done:timeline.filter(t=>t.status==="Done").length,arrived:suppliers.filter(v=>["On site","Completed"].includes(v.arrivalStatus)).length,delayed:suppliers.filter(v=>v.arrivalStatus==="Delayed").length};
+}
+function renderOperations(){
+  const ops=dayOperations(db), seats=seatingSummary(db.guests,db.tables);
+  root.innerHTML=header("Wedding-day operations","Coordinator dashboard · manual status updates, Philippine time.","<button class='button outlined planner-compact' data-jump='timeline'>Edit timeline</button>")+
+    '<div class="planner-metrics compact">'+metric("Timeline completed",ops.done+" / "+ops.timeline.length)+metric("Suppliers arrived",ops.arrived+" / "+ops.suppliers.length,ops.delayed+" delayed")+metric("Guest check-ins",seats.checkedIn+" / "+seats.confirmed)+metric("Next activity",ops.next?.time||"—",ops.next?.title||"No open activities")+'</div>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Run of show</h3><button data-jump="timeline">Manage timeline</button></div><div class="planner-mini-list">'+(ops.timeline.length?ops.timeline.map(t=>'<button data-open-view="timeline" data-open-id="'+esc(t.id)+'"><span>'+esc(t.time+" · "+t.title)+'</span><small>'+esc(t.location||"")+" · "+esc(t.owner||"Unassigned")+'</small>'+statusBadge(t.status)+'</button>').join(""):empty("Add timeline activities."))+'</div></section>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Booked supplier arrivals</h3><button data-jump="vendors">Manage suppliers</button></div><div class="planner-mini-list">'+(ops.suppliers.length?ops.suppliers.map(v=>'<button data-open-view="vendors" data-open-id="'+esc(v.id)+'"><span>'+esc((v.arrivalTime||"Time TBD")+" · "+v.name)+'</span><small>'+esc(v.dayContact||"No point of contact")+'</small>'+statusBadge(v.arrivalStatus||"Expected")+'</button>').join(""):empty("No booked suppliers yet."))+'</div></section>'+
+    '<section class="planner-card"><div class="planner-card-head"><h3>Reception</h3><button data-jump="guests">Manage check-ins</button></div><p>'+seats.unassigned+' confirmed seats unassigned · '+seats.dietary+' parties with dietary notes · '+seats.checkInMismatch+' check-in mismatches</p></section>';
+  bindJumps();
+}
 function renderCurrent() {
   selectedId = selectedId && currentView!=="overview" ? selectedId : selectedId;
   if(currentView==="overview")renderOverview();
@@ -1132,14 +1491,17 @@ function renderCurrent() {
   else if(currentView==="guestguide")renderGuestGuide();
   else if(currentView==="budget")renderBudget();
   else if(currentView==="photos")renderPhotoArchive();
+  else if(currentView==="reports")renderReports();
+  else if(currentView==="operations")renderOperations();
   else renderEntity(currentView);
 }
 function switchPlanner(view,clear=true){
-  if(!["overview","settings","guestguide","budget","photos",...Object.keys(schemas)].includes(view))view="overview";
-  if(view==="budget" && organizerRole==="coordinator")view="vendors";
+  if(!["overview","settings","guestguide","budget","photos","reports","operations",...Object.keys(schemas)].includes(view))view="overview";
+  if(remoteActive&&((organizerRole==="finance"&&["settings","guestguide","guests","tables","tasks","timeline","decisions","photos","operations"].includes(view))||(organizerRole==="coordinator"&&["settings","guestguide","photos"].includes(view)))){alert("This section is not available to your organizer role.");return;}
+  if(["budget","contributions"].includes(view) && organizerRole==="coordinator")view="vendors";
   const previousView=currentView;
-  currentView=view;if(clear){selectedId=null;search="";showArchived=false;recordModalOpen=false;savingsModalOpen=false}
-  const navView=(view==="vendors"||view==="expenses")?"budget":view;
+  currentView=view;if(clear){selectedId=null;search="";showArchived=false;recordModalOpen=false;savingsModalOpen=false;guestFilter="All";paymentVendorPrefill=""}
+  const navView=["vendors","expenses","contributions"].includes(view)?"budget":view==="tables"?"guests":view;
   document.querySelectorAll("[data-planner-view]").forEach(button=>{
     const active=button.dataset.plannerView===navView;
     button.classList.toggle("active",active);
@@ -1175,10 +1537,12 @@ document.getElementById("planner-mobile-section")?.addEventListener("change",eve
 function updateToolbar(){
   const strong=document.querySelector(".planner-toolbar strong");
   if(strong)strong.textContent="Angela & Joseph · "+dateLabel(db.settings.date);
-  if(remoteActive) setSyncState("FIREBASE SYNCED");
+  // Only the completed Firebase write may mark the planner synced.
 }
 
 document.getElementById("planner-export").addEventListener("click",()=>{
+  if(remoteActive&&organizerRole!=="owner"){alert("Use the role-specific Reports section instead.");return;}
+  if(!confirm("Download the complete private planning backup? Store it securely."))return;
   const blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="mywedding-planner-backup-"+todayISO()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
 });
@@ -1197,7 +1561,7 @@ document.getElementById("planner-reset").addEventListener("click",async()=>{
   if(remoteActive){
     if(organizerRole!=="owner")return;
     const verified=prompt(
-      "This permanently clears Planning Studio event details, guests, suppliers, expenses, payments, checklist, timeline, decisions and team records. Budget headings stay but reset to ₱0.\n\nType CLEAR to continue."
+      "This permanently clears Planning Studio event details, guests, suppliers, expenses, payments, contribution history, reception tables, checklist, timeline, decisions and team records. Budget headings stay but reset to ₱0.\n\nType CLEAR to continue."
     );
     if(verified!=="CLEAR")return;
     const button=document.getElementById("planner-reset");
@@ -1285,7 +1649,7 @@ function applyRoleUI(role){
   organizerRole=role;
   const hidden=new Set();
   if(role==="coordinator"){hidden.add("settings");hidden.add("guestguide");hidden.add("photos");}
-  if(role==="finance"){["settings","guestguide","guests","tasks","timeline","decisions","photos"].forEach(x=>hidden.add(x));}
+  if(role==="finance"){["settings","guestguide","guests","tables","tasks","timeline","decisions","photos","operations"].forEach(x=>hidden.add(x));}
   document.querySelectorAll("[data-planner-view]").forEach(btn=>{
     btn.hidden=hidden.has(btn.dataset.plannerView);
   });
@@ -1301,9 +1665,12 @@ function applyRoleUI(role){
     signout.className="button outlined planner-compact";
     signout.textContent="Sign out";
     document.querySelector(".planner-toolbar-actions")?.appendChild(signout);
-    signout.addEventListener("click",()=>plannerFirestore.signOut());
+    signout.addEventListener("click",async()=>{if(unsavedChanges){alert("Save changes successfully before signing out. Use Retry save if needed.");return;}await plannerFirestore.signOut();});
   }
   signout.hidden=false;
+  let retry=document.getElementById("planner-retry-save");
+  if(!retry){retry=document.createElement("button");retry.type="button";retry.id="planner-retry-save";retry.className="button outlined planner-compact";retry.textContent="Retry save";retry.hidden=true;document.querySelector(".planner-toolbar-actions")?.appendChild(retry);retry.addEventListener("click",async()=>{retry.disabled=true;try{await save()}finally{retry.disabled=false}})}
+  const exportButton=document.getElementById("planner-export");if(exportButton){exportButton.hidden=role!=="owner";exportButton.disabled=role!=="owner";}
   const reset=document.getElementById("planner-reset");
   if(reset){
     reset.hidden=role!=="owner";
@@ -1343,6 +1710,7 @@ async function initializePlanner(){
     initialToken=null;
 
     if(!user){
+      ++saveRevision;unsavedChanges=false;
       organizerProfile=null;organizerRole="local";db=seed();localStorage.removeItem(STORAGE_KEY);
       document.getElementById("planner-signout")?.remove();
       setSyncState("SIGN-IN REQUIRED");
@@ -1363,6 +1731,7 @@ async function initializePlanner(){
       applyRoleUI(organizerProfile.role);
       selectedId=null;search="";showArchived=false;
       updateToolbar();
+      setSyncState("FIREBASE SYNCED");
       unlockPlanner();
       switchPlanner("overview");
     }catch(error){

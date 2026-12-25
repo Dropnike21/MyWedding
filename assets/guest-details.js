@@ -1,6 +1,7 @@
 import { guestAccessConfig } from "./guest-config.js?v=20261119-guestdetails1";
 import { getGuestClient, callGuestFunction } from "./firebase-services.js?v=20261119-guestdetails1";
-import { start as startPublicWedding } from "./public-wedding.js?v=20261119-guestdetails1";
+import { start as startPublicWedding } from "./public-wedding.js?v=20261225-visual1";
+import {startMedia,GUIDE_SLOTS} from "./wedding-media.js?v=20261225-visual1";
 
 const CODE_PATTERN=/^[A-HJ-NP-Z2-9]{8}$/;
 const normalize=value=>String(value||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,8);
@@ -14,6 +15,7 @@ const seatWrap=document.getElementById("guest-details-seats-wrap");
 const seatSelect=document.getElementById("guest-details-seat-select");
 const rsvpStatus=document.getElementById("guest-details-rsvp-status");
 const cameraLink=document.getElementById("guest-details-camera-link");
+const deadlineNotice=document.getElementById("guest-rsvp-deadline-notice");
 let published=window.WEDDING_PUBLIC_DETAILS||{};
 let invitation=null;
 let authApi=null;
@@ -46,18 +48,24 @@ function renderGuide(){
     const copy=document.createElement("p");
     heading.textContent=label;copy.textContent=value;card.append(heading,copy);grid.appendChild(card);
   }
-  empty.hidden=Boolean(grid.children.length);
+  empty.hidden=Boolean(grid.children.length)||document.getElementById("guest-visual-guide")?.hidden===false;
+}
+function deadlinePassed(deadline, now=Date.now()){
+  return /^20\d{2}-\d{2}-\d{2}$/.test(deadline||"")&&new Date(now+8*3600000).toISOString().slice(0,10)>deadline;
 }
 function configureConfirmation(){
   const mode=String(published.rsvpMode||"Both");
   messenger.hidden=!invitation||mode==="Website only";
-  form.hidden=!invitation||mode==="Messenger only";
+  form.hidden=!invitation||mode==="Messenger only"||deadlinePassed(published.rsvpDeadline);
+  if(deadlineNotice){deadlineNotice.hidden=!invitation||!published.rsvpDeadline;deadlineNotice.textContent=deadlinePassed(published.rsvpDeadline)?"RSVP deadline has passed. Contact the couple directly if your plans change.":"Please respond by "+formatDate(published.rsvpDeadline)+" (Philippine time).";}
+  const current=document.getElementById("guest-current-attendance");if(current)current.hidden=!invitation;
 }
 function renderPublic(){
-  text("details-date",formatDate(published.date));
+  text("details-date",formatDate(published.date)+(published.date&&published.dateTentative?" (tentative)":""));
   text("details-ceremony",String(published.ceremony||"Ceremony to be confirmed"));
-  text("details-venue",String(published.venueName||"Venue to be confirmed"));
+  text("details-venue",String(published.venueName||"Venue to be confirmed")+(published.venueName&&published.venueTentative?" (tentative)":""));
   text("details-city",String(published.city||"Location to be confirmed"));
+  text("details-rsvp-deadline",published.rsvpDeadline?formatDate(published.rsvpDeadline):"To be confirmed");
   renderGuide();
   configureConfirmation();
 }
@@ -78,6 +86,7 @@ function renderInvitation(){
   const yes=current==="Yes";
   seatWrap.hidden=!yes;
   if(yes)seatSelect.value=String(Math.min(seats,Math.max(1,Number(invitation.confirmedSeats||seats))));
+  text("guest-current-attendance",current==="Pending"?"Attendance not yet confirmed":current==="Yes"?"Current attendance: "+seatSelect.value+" of "+seats+" attending.":"Current attendance: "+current+".");
   rsvpStatus.textContent=current==="Pending"?"":current==="Yes"
     ?"Current attendance: "+seatSelect.value+" of "+seats+" attending."
     :"Current attendance: "+current+".";
@@ -104,6 +113,8 @@ async function loadInvitation(){
   await guestUser();
   const response=await callGuestFunction("getInvitationDetails")({code});
   invitation=response.data||{};
+  cameraLink.hidden=false;
+  startMedia(GUIDE_SLOTS);
   renderInvitation();
   configureConfirmation();
   status.textContent="Private invitation verified.";
@@ -114,7 +125,7 @@ form?.addEventListener("change",event=>{
 });
 form?.addEventListener("submit",async event=>{
   event.preventDefault();
-  if(!invitation||!CODE_PATTERN.test(code))return;
+  if(!invitation||!CODE_PATTERN.test(code)||published.rsvpMode==="Messenger only"||deadlinePassed(published.rsvpDeadline))return;
   const selected=form.querySelector('input[name="rsvp"]:checked')?.value;
   if(!selected){rsvpStatus.textContent="Choose Yes, Maybe, or No.";return}
   const maxSeats=Math.max(1,Number(invitation.invitedSeats||1));
@@ -131,7 +142,7 @@ form?.addEventListener("submit",async event=>{
       :"Attendance saved: "+selected+".";
   }catch(error){
     console.error(error);
-    rsvpStatus.textContent="Attendance could not be saved. You can still confirm through Messenger if that option is available.";
+    rsvpStatus.textContent=String(error?.code||"").includes("failed-precondition")?"Website confirmation is closed. Contact the couple directly to confirm or change attendance.":"Attendance could not be saved. Reopen your invitation and try again, or contact the couple.";
   }finally{button.disabled=false}
 });
 
@@ -143,5 +154,7 @@ renderPublic();
 startPublicWedding().catch(error=>console.warn("Could not load public wedding details:",error));
 loadInvitation().catch(error=>{
   console.error(error);
+  invitation=null;
+  configureConfirmation();
   status.textContent="We couldn't verify this private invitation. Please reopen the original invitation link.";
 });

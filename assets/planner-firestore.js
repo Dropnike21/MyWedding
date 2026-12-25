@@ -14,7 +14,7 @@ const DEFAULT_OWNER_EMAILS = new Set([
   "josephsixson@mcstayuman.edu.ph",
   "nungaygela@gmail.com",
 ]);
-const COLLECTIONS = ["guests","vendors","expenses","payments","tasks","timeline","decisions","team","budgetCategories"];
+const COLLECTIONS = ["guests","vendors","expenses","payments","tasks","timeline","decisions","team","budgetCategories","contributions","tables"];
 
 function sanitize(value) {
   if (Array.isArray(value)) return value.map(sanitize);
@@ -55,6 +55,7 @@ export class PlannerFirestoreStore {
     this.user = null;
     this.shadow = null;
     this.db = null;
+    this.auth = null;
     this.pending = Promise.resolve();
     this.publicDetailsError = null;
   }
@@ -64,13 +65,17 @@ export class PlannerFirestoreStore {
     enableAppCheck();
     const client = getWeddingClient();
     this.db = getFirestore(client.app);
-    return client.auth;
+    this.auth = client.auth;
+    return this.auth;
   }
 
   onAuth(callback) {
     const auth = this.prepare();
     if (!auth) return () => {};
-    return onAuthStateChanged(auth, callback);
+    return onAuthStateChanged(auth,user=>{
+      if(!user||this.user?.uid!==user.uid){this.user=null;this.role=null;this.shadow=null;this.publicDetailsError=null;}
+      return callback(user);
+    });
   }
 
   async signIn() {
@@ -81,7 +86,9 @@ export class PlannerFirestoreStore {
   }
 
   async signOut() {
+    await this.pending.catch(()=>{});
     const auth = this.prepare();
+    this.user=null;this.role=null;this.shadow=null;
     return signOut(auth);
   }
 
@@ -129,11 +136,11 @@ export class PlannerFirestoreStore {
       version: seedData.version,
       settings: { ...seedData.settings, ...(base.settings||{}) },
       guests: [], vendors: [], expenses: [], payments: [], tasks: [], timeline: [], decisions: [], team: [],
-      budgetCategories: []
+      budgetCategories: [], contributions: [], tables: []
     };
 
     const collectionSnaps = await Promise.all(
-      COLLECTIONS.map(name =>
+      COLLECTIONS.filter(name=>name!=="contributions"||this.role!=="coordinator").map(name =>
         getDocs(collection(this.db,"weddings",WEDDING_ID,name))
           .then(snap => [name,snap])
           .catch(error => {
@@ -169,6 +176,16 @@ export class PlannerFirestoreStore {
     return data;
   }
 
+  async refreshGuests() {
+    if(!this.user||!this.shadow||!this.db)throw new Error("Organizer sign-in required.");
+    await this.pending;
+    const snap=await getDocs(collection(this.db,"weddings",WEDDING_ID,"guests"));
+    const guests=snap.docs.map(x=>({id:x.id,...x.data()}))
+      .map(({createdAt,updatedAt,...rest})=>rest).filter(record=>record.cleared!==true);
+    this.shadow.guests=structuredClone(guests);
+    return guests;
+  }
+
   publicProjection(settings) {
     const date=String(settings?.date || "").trim();
     if (date && !/^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(date))
@@ -190,12 +207,13 @@ export class PlannerFirestoreStore {
     };
     return {
       date,
-      dateTentative:true,
+      dateTentative:settings?.dateConfirmed!==true,
       ceremony:String(settings?.ceremony || "").trim().slice(0,80),
       venueName:String(settings?.venue || "").trim().slice(0,120),
       city:String(settings?.city || "").trim().slice(0,120),
-      venueTentative:true,
+      venueTentative:settings?.venueConfirmed!==true,
       rsvpMode,
+      rsvpDeadline:/^20\d{2}-\d{2}-\d{2}$/.test(settings?.rsvpDeadline||"")?settings.rsvpDeadline:"",
       guestGuide,
     };
   }
@@ -308,28 +326,29 @@ export class PlannerFirestoreStore {
 
   canWriteSection(name) {
     if (this.role === "owner") return true;
-    if (this.role === "coordinator") return ["guests","vendors","expenses","tasks","timeline","decisions","team"].includes(name);
-    if (this.role === "finance") return ["vendors","expenses","payments","budgetCategories"].includes(name);
+    if (this.role === "coordinator") return ["guests","vendors","expenses","tasks","timeline","decisions","team","tables"].includes(name);
+    if (this.role === "finance") return ["vendors","expenses","payments","budgetCategories","contributions"].includes(name);
     return false;
   }
 
   queue(data) {
     const snapshot = structuredClone(data);
+    const actorUid=this.user?.uid;
     this.pending = this.pending
       .catch(() => {})
-      .then(() => this.sync(snapshot));
+      .then(() => {if(!actorUid||this.user?.uid!==actorUid||this.auth?.currentUser?.uid!==actorUid)throw new Error("Organizer session changed before save.");return this.sync(snapshot);});
     return this.pending;
   }
 
   async sync(data) {
-    if (!this.enabled || !this.user || !this.shadow) return;
+    if (!this.enabled || !this.user || !this.shadow || this.auth?.currentUser?.uid!==this.user.uid) throw new Error("Organizer session is unavailable.");
     const batch = writeBatch(this.db);
     const changed = [];
 
     if (stable(data.settings) !== stable(this.shadow.settings)) {
       if (this.role !== "owner") throw new Error("Only the owner can edit event setup.");
       batch.set(doc(this.db,"weddings",WEDDING_ID), {
-        settings:sanitize(data.settings), version:data.version, updatedAt:serverTimestamp()
+        settings:sanitize(Object.fromEntries(Object.entries(data.settings).filter(([key,value])=>stable(value)!==stable(this.shadow.settings[key])))), version:data.version, updatedAt:serverTimestamp()
       }, {merge:true});
       changed.push("settings");
     }
@@ -340,8 +359,14 @@ export class PlannerFirestoreStore {
       for (const [id,record] of after) {
         if (stable(record) !== stable(before.get(id))) {
           if (!this.canWriteSection(name)) throw new Error("Your organizer role cannot edit " + name + ".");
+          // Write only fields actually edited, preserving newer guest RSVPs
+          // and unrelated changes from other organizers.
+          const prior=before.get(id);
+          const patch=prior
+            ? Object.fromEntries(Object.entries(record).filter(([key,value])=>stable(value)!==stable(prior[key])))
+            : record;
           batch.set(doc(this.db,"weddings",WEDDING_ID,name,id), {
-            ...sanitize(record),
+            ...sanitize(patch),
             updatedAt:serverTimestamp(),
             ...(before.has(id)?{}:{createdAt:serverTimestamp()})
           }, {merge:true});
@@ -350,7 +375,12 @@ export class PlannerFirestoreStore {
       }
     }
 
-    if (!changed.length) return;
+    if (!changed.length) {
+      if(this.publicDetailsError&&this.role==="owner"){
+        try{const current=await getDoc(doc(this.db,"weddings",WEDDING_ID));await this.publishPublicDetails(current.data()?.settings||data.settings)}catch(error){this.publicDetailsError=error;}
+      }
+      return;
+    }
     batch.set(doc(collection(this.db,"weddings",WEDDING_ID,"audit")), {
       actorUid:this.user.uid, role:this.role, action:"update", sections:changed, at:serverTimestamp()
     });
@@ -358,7 +388,10 @@ export class PlannerFirestoreStore {
     this.shadow = structuredClone(data);
     if (changed.includes("settings") && this.role === "owner") {
       try {
-        await this.publishPublicDetails(data.settings);
+        // Read the merged authoritative settings before publishing: another
+        // organizer may have edited a different setting since this tab loaded.
+        const current=await getDoc(doc(this.db,"weddings",WEDDING_ID));
+        await this.publishPublicDetails(current.data()?.settings||data.settings);
       } catch(error) {
         this.publicDetailsError=error;
         console.warn("Planner saved, but public date/venue has not published:",error?.code || error);

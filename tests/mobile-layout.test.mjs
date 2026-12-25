@@ -9,7 +9,7 @@ const planner=readFileSync(new URL("../assets/planner.js",import.meta.url),"utf8
 
 const plannerViews=[
   "overview","settings","guestguide","guests","photos","budget",
-  "tasks","timeline","decisions"
+  "tasks","operations","reports","timeline","decisions"
 ];
 
 test("top navigation remains accessible without a floating bottom overlay",()=>{
@@ -62,7 +62,12 @@ test("money-related planner navigation is unified under Budget & spending",()=>{
   assert.match(planner,/function financeTabs\(view\)/);
   assert.match(planner,/Summary & payments/);
   assert.match(planner,/Direct expenses/);
-  assert.match(planner,/const navView=\(view==="vendors"\|\|view==="expenses"\)\?"budget":view/);
+  const expression=planner.match(/const navView=([^;]+);/)?.[1];
+  assert.ok(expression);
+  const nav=new Function("view","return "+expression);
+  for(const view of ["vendors","expenses","contributions"])assert.equal(nav(view),"budget");
+  assert.equal(nav("tables"),"guests");
+  assert.equal(nav("tasks"),"tasks");
 });
 
 test("Guest Guide is a first-class Planning Studio section",()=>{

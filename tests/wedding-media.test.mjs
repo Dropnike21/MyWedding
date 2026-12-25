@@ -1,0 +1,44 @@
+import {readFileSync} from "node:fs";
+import test from "node:test";
+import assert from "node:assert/strict";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const media=read("assets/wedding-media.js"),html=read("index.html"),guide=read("guest-details.html"),rules=read("firestore.rules"),planner=read("assets/planner.js"),app=read("assets/app.js");
+const source=media.slice(media.indexOf("export const MEDIA_SLOTS"),media.indexOf("const database=")).replaceAll("export ","");
+const {MEDIA_SLOTS,HOME_SLOTS,GUIDE_SLOTS,validSource,paletteColors,normalizeMedia}=new Function(source+"\nreturn {MEDIA_SLOTS,HOME_SLOTS,GUIDE_SLOTS,validSource,paletteColors,normalizeMedia};")();
+test("all visual slots have live guest-facing placements and local image fallback",()=>{
+ for(const slot of HOME_SLOTS)assert.ok(html.includes('data-media-slot="'+slot+'"'),slot);
+ for(const slot of GUIDE_SLOTS)assert.ok(guide.includes('data-media-slot="'+slot+'"'),slot);
+ assert.equal(normalizeMedia("heroDesktop",{}).src,"assets/photos/hero-desktop.webp");
+ assert.equal(normalizeMedia("attire1",{}).src,"");
+ assert.equal(normalizeMedia("unexpected",{}),null);
+ for(const slot of Object.keys(MEDIA_SLOTS))assert.ok(rules.includes('"'+slot+'"'));
+});
+test("media source allowlist excludes remote trackers, scripts, SVG and oversized uploads",()=>{
+ assert.ok(validSource("assets/photos/hero-mobile.webp"));
+ assert.ok(validSource("data:image/jpeg;base64,/9j/AA=="));
+ for(const src of ["https://example.com/a.jpg","javascript:alert(1)","data:image/svg+xml;base64,AAAA","../private.jpg","data:image/jpeg;base64,"+"A".repeat(180001)])assert.equal(validSource(src),false);
+});
+test("palette accepts only up to eight validated HEX colors and no assumed dress code",()=>{
+ assert.deepEqual(paletteColors("#aabbcc, #001122"),["#AABBCC","#001122"]);
+ assert.deepEqual(normalizeMedia("palette",{}).colors,[]);
+ assert.throws(()=>paletteColors("red, #123456"));
+ assert.throws(()=>paletteColors(Array(9).fill("#123456").join(",")));
+ assert.deepEqual(normalizeMedia("palette",{colors:"url(evil)"}).colors,[]);
+});
+test("only authenticated owners publish bounded public media documents",()=>{
+ const section=rules.slice(rules.indexOf("match /publicWeddingMedia/"),rules.indexOf("match /publicWeddingDetails/current"));
+ assert.match(section,/allow get: if validSlot\(\)/);
+ assert.match(section,/allow list: if false/);
+ assert.match(section,/allow create, update: if isOwner\(\) && validSlot\(\)/);
+ assert.match(section,/src.size\(\) <= 180000/);
+ assert.match(section,/keys\(\).hasOnly\(\["src", "caption", "colors", "updatedAt"\]\)/);
+ assert.match(planner,/mountMediaEditor\(root.querySelector\("#home-media-editor"\),HOME_SLOTS\)/);
+ assert.match(planner,/mountMediaEditor\(root.querySelector\("#guide-media-editor"\),GUIDE_SLOTS\)/);
+});
+test("public navigation hides project blueprint and planner until organizer access",()=>{
+ assert.match(html,/data-view="planner" hidden/);assert.match(html,/data-view="system" hidden/);
+ assert.doesNotMatch(html,/data-go="planner"|data-go="system"/);
+ assert.match(app,/organizerAuthorized!=="true"/);
+ assert.match(planner,/authorized:true/);assert.match(planner,/authorized:false/);
+ assert.match(guide,/id="guest-details-camera-link" hidden/);
+});

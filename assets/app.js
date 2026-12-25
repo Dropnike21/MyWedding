@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const BUILD = "20261225-guest-nav";
+  const BUILD = "20261225-visual1";
   const assetBase = new URL("./assets/", location.href);
   const loaderEl = document.getElementById("global-loader");
   const loaderTitle = document.getElementById("global-loader-title");
@@ -2081,6 +2081,7 @@
   // protected Firebase Cloud Functions and owner-managed camera access.
   // Date, weekday, countdown and venue are read from the public-safe
   // Firebase projection, never from the private organizer document.
+  import(featureUrl("wedding-media.js")).then(m=>m.startMedia(m.HOME_SLOTS)).catch(error=>console.warn("Website visuals unavailable:",error));
   import(featureUrl("public-wedding.js"))
     .then(module=>module.start())
     .catch(error=>console.warn("Public wedding details unavailable:",error));
