@@ -184,14 +184,14 @@ function vendorCommitted() {
 }
 function expenseForecast(item) {
   const paid=num(item.paid);
-  if(item.status==="Cancelled")return paid;
+  if(item.archived||item.status==="Cancelled")return paid;
   return Math.max(paid,num(item.actualCost)||num(item.expectedCost));
 }
 function expenseCommitted() {
-  return active(db.expenses).reduce((sum,item)=>sum+expenseForecast(item),0);
+  return (db.expenses||[]).reduce((sum,item)=>sum+expenseForecast(item),0);
 }
 function expensePaidTotal() {
-  return active(db.expenses).reduce((sum,item)=>sum+num(item.paid),0);
+  return (db.expenses||[]).reduce((sum,item)=>sum+num(item.paid),0);
 }
 function totalCommitted() {
   return vendorCommitted()+expenseCommitted();
@@ -204,11 +204,11 @@ function expenseBalance(item) {
 }
 function categoryForecast(name) {
   return (db.vendors||[]).filter(v=>v.category===name).reduce((sum,v)=>sum+vendorForecast(v),0)
-    +active(db.expenses).filter(x=>x.category===name).reduce((sum,x)=>sum+expenseForecast(x),0);
+    +(db.expenses||[]).filter(x=>x.category===name).reduce((sum,x)=>sum+expenseForecast(x),0);
 }
 function categoryPaid(name) {
   return (db.vendors||[]).filter(v=>v.category===name).reduce((sum,v)=>sum+vendorPaid(v),0)
-    +active(db.expenses).filter(x=>x.category===name).reduce((sum,x)=>sum+num(x.paid),0);
+    +(db.expenses||[]).filter(x=>x.category===name).reduce((sum,x)=>sum+num(x.paid),0);
 }
 function upcomingFinance() {
   const vendors=active(db.vendors).filter(v=>v.status!=="Cancelled");
@@ -601,7 +601,7 @@ function renderEntity(view) {
 
   const archive=root.querySelector("#planner-archive");
   if(archive) archive.addEventListener("click",()=>{
-    if(!confirm("Archive this "+schema.singular+"? It will be excluded from active summaries but kept in the exported backup."))return;
+    if(!confirm("Archive this "+schema.singular+"? "+((view==="vendors"||view==="expenses")?"Future costs will be removed from forecasts, but recorded payments will remain in spending totals.":"It will be excluded from active summaries but kept in the exported backup.")))return;
     selected.archived=true;
     recordModalOpen=false;
     selectedId=null;
@@ -804,7 +804,7 @@ function renderBudget() {
   });
   const archive=root.querySelector("#planner-archive");
   if(archive)archive.addEventListener("click",()=>{
-    if(!confirm("Archive this payment record?"))return;
+    if(!confirm(selected.status==="Paid"?"Archive this paid transaction? This removes the payment from spending totals. Use only to correct a mistaken or duplicate record.":"Archive this payment record?"))return;
     selected.archived=true;
     recordModalOpen=false;
     selectedId=null;
