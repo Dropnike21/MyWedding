@@ -9,7 +9,7 @@ const planner=readFileSync(new URL("../assets/planner.js",import.meta.url),"utf8
 
 const plannerViews=[
   "overview","settings","guestguide","guests","photos","budget",
-  "tasks","timeline","decisions"
+  "tasks","operations","reports","timeline","decisions"
 ];
 
 test("top navigation remains accessible without a floating bottom overlay",()=>{
