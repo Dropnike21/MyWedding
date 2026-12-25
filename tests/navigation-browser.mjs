@@ -28,6 +28,10 @@ try{
   await page.goto(url);
   assert.equal(await page.locator('[data-view="planner"]').isVisible(),false,"Guest sees organizer navigation");
   assert.equal(await page.locator('[data-view="system"]').isVisible(),false,"Guest sees technical blueprint");
+  const organizerEntry=page.locator('footer a.organizer-entry');
+  assert.equal(await organizerEntry.isVisible(),true,"Organizer sign-in entry is missing");
+  assert.equal(await organizerEntry.getAttribute("href"),"#planner");
+  assert.ok((await organizerEntry.boundingBox()).height>=44,"Organizer entry touch target is too small");
   assert.equal(await page.locator('[data-view="home"]').isVisible(),true);
   assert.equal(await page.locator('[data-view="camera"]').isVisible(),true);
   await page.evaluate(()=>{
