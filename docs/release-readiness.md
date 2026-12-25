@@ -15,3 +15,9 @@ Cash available is a current, manually entered amount reserved for unpaid civil-w
 
 ## Pending
 No live Firebase or browser end-to-end test is asserted by this document. Invitation delivery is tracked manually; no automated Messenger transmission, scheduled reminder or recurring financial transfer is implemented.
+
+## Batch 4: contribution ledger, suppliers and reception logistics
+- Deploy updated Firestore rules **before** the new frontend: new `contributions` and `tables` collections must be readable by the appropriate organizers. Old deployed rules will deny these reads. No existing record migration is required; new collections start empty.
+- Confirm owner and finance can write actual deposits/withdrawals; coordinator cannot read or write contribution ledger. Owners/coordinators manage tables and guest check-ins. Verify anonymous guests cannot read these collections. The ledger is historical, not an automatic bank or cash reconciliation, and receipts are reference URLs only.
+- Test alternative quotations excluded from forecasts, booked suppliers retained, and existing scheduled obligations cannot be hidden by switching to Comparison only. Confirm quotation and contract references.
+- Register reception tables, assign guest parties, test over-capacity warnings, unassigned guests, check-in counts, dietary notes, and archived tables. Table-name assignments and check-in are manual; party-level dietary notes are not meal counts. Capacity alerts are advisory rather than a reservation lock.
