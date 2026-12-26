@@ -33,5 +33,5 @@ test("shutter remains available while queued uploads save and guest polling is g
  assert.match(capture,/camera\.capturing=false/);
  assert.match(guest,/guestPollBusy \|\| queuedPhotoCount/);
  assert.match(guest,/cameraAccess!==pollSession/);
- assert.match(html,/browser1/);
+ assert.match(html,/landing2/);
 });

@@ -32,7 +32,7 @@ test("normal invitation flow has no rehearsal or preview code",()=>{
 });
 test("clean invitation sends practical details to a separate page",()=>{
   assert.match(html,/id="guest-invitation-details-link"/);
-  assert.match(html,/View guest guide &amp; RSVP/);
+  assert.match(html,/Wedding details &amp; RSVP/);
   assert.match(html,/id="guest-invitation-details-link" hidden/);
   assert.doesNotMatch(html,/id="guest-invite-guide"/);
   assert.doesNotMatch(html,/id="guest-invitation-rsvp"/);
@@ -107,4 +107,15 @@ test("camera uploads remain production Drive uploads",()=>{
   assert.match(guest,/wedding:photo-upload-failed/);
   assert.match(guest,/setInterval\(refreshSharedFilm,15000\)/);
   assert.match(css,/flex-direction:column!important/);
+});
+
+test("personalized landing prioritizes wedding details and keeps camera code collapsed",()=>{
+ const landing=html.slice(html.indexOf('id="guest-invitation-landing"'),html.indexOf('class="section-heading camera-gate-heading"'));
+ assert.ok(landing.indexOf('id="guest-invitation-details-link"')<landing.indexOf('id="guest-invitation-continue"'));
+ assert.ok(landing.indexOf('id="guest-invitation-continue"')<landing.indexOf('id="guest-invitation-code"'));
+ assert.match(landing,/class="button primary guest-invite-details-link"/);
+ assert.match(landing,/id="guest-welcome-rsvp" hidden/);
+ assert.match(landing,/data-media-slot="invitationCover"/);
+ assert.doesNotMatch(landing,/<details[^>]*\sopen(?:\s|>)/);
+ assert.match(guest,/response\.data\?\.confirmedSeats/);
 });

@@ -56,3 +56,66 @@
 #camera-browser-manual{display:grid;gap:5px;min-width:0}
 #camera-browser-manual[hidden]{display:none}
 #camera-browser-link{width:100%;min-width:0;box-sizing:border-box;padding:10px;border:1px solid #bfc7c5;border-radius:6px;background:white;color:#253c38;font:inherit}
+
+/* Short, action-first browser help. */
+.camera-browser-dialog-inner{gap:14px}
+.camera-browser-instruction{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;padding:14px;background:#f0efe8;border-radius:12px;align-items:start}
+.camera-browser-dots{grid-row:span 2;display:grid;place-items:center;width:44px;height:44px;background:#fffdf8;border:1px solid #d9d8cb;border-radius:12px;font-size:28px;line-height:1}
+.camera-browser-instruction strong{display:block;font-size:.94rem;line-height:1.35}
+.camera-browser-instruction small,.camera-browser-fallback small{display:block;font-size:.83rem;line-height:1.45;margin-top:4px}
+.camera-browser-fallback{display:grid;gap:6px}
+.camera-browser-fallback p{font-weight:600}
+.camera-browser-dismiss{text-align:center}
+
+/* Personalized invitation landing: essential information first, actions
+   together, technical pass details tucked away. Keep the original editable
+   portrait slot and wedding palette. */
+.guest-invitation-landing{max-width:780px;padding:10px;margin:12px auto 28px}
+.guest-welcome-card{max-width:680px;padding:18px;outline:none;border-radius:20px;background:#fffdf7;text-align:left;overflow:hidden}
+.guest-welcome-card:before,.guest-welcome-card:after{display:none}
+.guest-welcome-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:22px;background:#f0ede4;padding:12px;border-radius:14px}
+.guest-welcome-card .wedding-invitation-portrait{width:100%;max-width:230px;aspect-ratio:4/5;margin:0;border-radius:10px;justify-self:center}
+.guest-welcome-heading{min-width:0;text-align:center}
+.guest-welcome-heading .guest-invite-crest{font-size:25px}
+.guest-welcome-heading .guest-invite-eyebrow{margin-top:11px;font-size:10px;letter-spacing:1.6px}
+.guest-welcome-card h2{font-size:clamp(25px,5vw,42px);line-height:1.08;margin:9px 0;letter-spacing:-.7px;overflow-wrap:normal}
+.guest-welcome-subtitle{font:italic clamp(12px,2.6vw,16px)/1.45 Georgia,serif;color:#745c52;margin:0}
+.guest-welcome-main{display:grid;gap:13px;padding:14px 4px 0}
+.guest-welcome-card .guest-invite-recipient{margin:0!important;font:normal 23px/1.2 Georgia,serif;color:#304b42;overflow-wrap:anywhere}
+.guest-welcome-card .guest-invite-message{margin:0!important;max-width:none;font-size:14px;line-height:1.45}
+.guest-welcome-facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.guest-welcome-facts>div{min-width:0;border:1px solid #dfd8cb;background:#fffaf0;border-radius:10px;padding:11px}
+.guest-welcome-facts span{display:block;font-size:10px;font-weight:750;letter-spacing:1px;color:#765c50}
+.guest-welcome-card .guest-welcome-facts strong{display:block;font:normal 16px/1.3 Georgia,serif;color:#304b42;margin:5px 0 0!important;overflow-wrap:anywhere}
+.guest-welcome-facts small{display:block;font-size:12px;line-height:1.35;letter-spacing:0;color:#5e665d;margin-top:4px}
+.guest-welcome-reservation{display:grid;gap:4px;padding:12px 14px;border-radius:10px;background:#edf1e9;border:1px solid #d8e0d4}
+.guest-welcome-card .guest-invite-seat-summary{margin:0!important;font:600 14px/1.45 system-ui,sans-serif}
+.guest-welcome-reservation p{margin:0!important;font-size:12px;line-height:1.4;color:#3e594b}
+.guest-welcome-reservation [hidden]{display:none!important}
+.guest-welcome-actions{display:grid;gap:8px}
+.guest-welcome-card .guest-welcome-actions .button{display:flex!important;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:50px;margin:0!important;font-size:15px!important;text-align:left;padding:12px 15px!important;border-radius:10px}
+.guest-welcome-card .guest-welcome-actions .button[hidden]{display:none!important}
+.guest-welcome-card .guest-welcome-actions .button.primary{background:#304b42;color:#fff;border-color:#304b42}
+.guest-welcome-card .guest-welcome-actions .button.outlined{color:#304b42;border-color:#8fa296;background:transparent}
+.guest-welcome-card .guest-welcome-actions .button:disabled{opacity:.55}
+.guest-welcome-camera-note{font-size:12px;line-height:1.4;color:#5e665d;margin:0 2px}
+.guest-welcome-card #guest-invitation-status{font-size:12px;color:#795b50;margin:0;line-height:1.4}
+.guest-welcome-card #guest-invitation-status:empty{display:none}
+.guest-welcome-secondary{border-top:1px solid #e2d9cc;padding-top:4px;display:grid;gap:2px}
+.guest-welcome-card .guest-invite-pass{background:transparent;border:0;margin:0;padding:0}
+.guest-welcome-card .guest-invite-pass summary{min-height:44px;padding:12px 0;font-size:13px;color:#43594e}
+.guest-welcome-card .guest-invite-pass[open]{padding-bottom:12px}
+.guest-welcome-card .guest-invite-enter-manually{justify-self:start;margin:0;padding:8px 0;font-size:13px}
+@media(max-width:420px){
+  .guest-invitation-landing{padding:4px 8px;margin:8px auto 20px}
+  .guest-welcome-card{padding:12px;border-radius:16px}
+  .guest-welcome-hero{gap:10px;padding:9px}
+  .guest-welcome-heading .guest-invite-crest{font-size:22px}
+  .guest-welcome-heading .guest-invite-eyebrow{font-size:9px;letter-spacing:1px}
+  .guest-welcome-card h2{font-size:clamp(23px,7vw,30px)}
+  .guest-welcome-main{padding:12px 2px 0;gap:10px}
+  .guest-welcome-card .guest-invite-recipient{font-size:21px}
+  .guest-welcome-facts>div{padding:9px}
+  .guest-welcome-card .guest-welcome-facts strong{font-size:15px}
+}
+@media(max-width:335px){.guest-welcome-facts{grid-template-columns:1fr}.guest-welcome-hero{grid-template-columns:44% minmax(0,1fr)}}

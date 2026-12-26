@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
   <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-nav2" />
-  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261226-browser1" />
-  <script src="./assets/app.js?v=20261225-visual1-browser1" defer></script>
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261226-landing2" />
+  <script src="./assets/app.js?v=20261225-visual1-landing2" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -234,35 +234,49 @@
     <section class="view" id="view-camera" aria-labelledby="camera-heading" hidden>
       <div class="camera-gate-wrap" id="camera-gate-wrap">
         <section class="guest-invitation-landing" id="guest-invitation-landing" hidden aria-labelledby="guest-invitation-title">
-          <div class="guest-invite-card">
-            <span class="guest-invite-crest" aria-hidden="true">A <em>&amp;</em> J</span>
-            <span class="guest-invite-eyebrow" id="guest-invitation-mode">YOU'RE INVITED</span>
-            <figure class="wedding-invitation-portrait"><img src="./assets/photos/invitation-cover.webp" data-media-slot="invitationCover" alt="Angela holding white flowers as Joseph leans toward her" width="1200" height="1800" loading="lazy" decoding="async" /></figure>
-            <h2 id="guest-invitation-title">A day to remember,<br /><em>together.</em></h2>
-            <p class="guest-invite-couple">Angela &amp; Joseph</p>
-            <div class="guest-invite-rule" aria-hidden="true"></div>
-            <p class="guest-invite-date" id="guest-invitation-date">Date to be confirmed</p>
-            <p class="guest-invite-small" id="guest-invitation-date-note">Ceremony to be confirmed</p>
-            <p class="guest-invite-venue" id="guest-invitation-venue">Venue to be confirmed</p>
-            <p class="guest-invite-recipient" id="guest-invitation-recipient">To our invited guests</p>
-            <p class="guest-invite-message" id="guest-invitation-message">We would love to celebrate with you. View your guest guide and confirm your attendance, then use your invitation for our wedding camera.</p>
-            <p class="guest-invite-seat-summary" id="guest-invitation-seat-summary">Reserved seats will appear here.</p>
-            <p class="guest-invite-small" id="guest-invitation-rsvp-deadline" hidden></p>
-            <a class="button outlined guest-invite-details-link" id="guest-invitation-details-link" hidden>View guest guide &amp; RSVP</a>
-            <details class="guest-invite-pass"><summary>View your private camera code</summary>
-              <span>YOUR PRIVATE CAMERA PASS</span>
-              <strong id="guest-invitation-code">••••-••••</strong>
-              <small>Keep this code private.</small>
-            </details>
-            <button type="button" class="button primary guest-invite-continue" id="guest-invitation-continue" disabled>Open wedding camera</button>
-            <button type="button" class="guest-invite-enter-manually" id="guest-invitation-enter-code">Enter a different code</button>
-            <p id="guest-invitation-status" role="status" aria-live="polite"></p>
+          <div class="guest-invite-card guest-welcome-card">
+            <div class="guest-welcome-hero">
+              <figure class="wedding-invitation-portrait"><img src="./assets/photos/invitation-cover.webp" data-media-slot="invitationCover" alt="Angela holding white flowers as Joseph leans toward her" width="1200" height="1800" loading="eager" decoding="async" /></figure>
+              <div class="guest-welcome-heading">
+                <span class="guest-invite-crest" aria-hidden="true">A <em>&amp;</em> J</span>
+                <span class="guest-invite-eyebrow" id="guest-invitation-mode">YOU'RE INVITED</span>
+                <h2 id="guest-invitation-title">Angela <em>&amp;</em> Joseph</h2>
+                <p class="guest-welcome-subtitle">A day to remember, together.</p>
+              </div>
+            </div>
+            <div class="guest-welcome-main">
+              <p class="guest-invite-recipient" id="guest-invitation-recipient">Welcome, dear guest</p>
+              <p class="guest-invite-message" id="guest-invitation-message">We would love to celebrate with you.</p>
+              <div class="guest-welcome-facts" aria-label="Wedding at a glance">
+                <div><span>WHEN</span><strong id="guest-invitation-date" class="guest-invite-date">Date to be confirmed</strong><small id="guest-invitation-date-note" class="guest-invite-small">Ceremony to be confirmed</small></div>
+                <div><span>WHERE</span><strong id="guest-invitation-venue" class="guest-invite-venue">Venue to be confirmed</strong></div>
+              </div>
+              <div class="guest-welcome-reservation">
+                <p class="guest-invite-seat-summary" id="guest-invitation-seat-summary">Checking your reserved seats…</p>
+                <p class="guest-welcome-rsvp" id="guest-welcome-rsvp" hidden></p>
+                <p class="guest-invite-small" id="guest-invitation-rsvp-deadline" hidden></p>
+              </div>
+              <div class="guest-welcome-actions">
+                <a class="button primary guest-invite-details-link" id="guest-invitation-details-link" hidden>Wedding details &amp; RSVP <span aria-hidden="true">→</span></a>
+                <button type="button" class="button outlined dark guest-invite-continue" id="guest-invitation-continue" disabled>Open wedding camera <span aria-hidden="true">→</span></button>
+                <p class="guest-welcome-camera-note">Take photos and share wedding-day memories with us.</p>
+              </div>
+              <p id="guest-invitation-status" role="status" aria-live="polite"></p>
+              <div class="guest-welcome-secondary">
+                <details class="guest-invite-pass"><summary>Your camera code</summary>
+                  <span>YOUR PRIVATE CAMERA PASS</span>
+                  <strong id="guest-invitation-code">••••-••••</strong>
+                  <small>Keep this code private.</small>
+                </details>
+                <button type="button" class="guest-invite-enter-manually" id="guest-invitation-enter-code">Use another code</button>
+              </div>
+            </div>
           </div>
         </section>
         <div class="section-heading camera-gate-heading">
           <span class="eyebrow">WEDDING CAMERA</span>
           <h1 id="camera-heading">Capture the <em>little moments.</em></h1>
-          <p>Your invitation is your camera pass. Open your private invitation link or enter the short code printed on it.</p>
+          <p>Use your invitation link or enter your camera code to take photos.</p>
         </div>
 
         <section class="invitation-access camera-access-card" aria-labelledby="invitation-heading">
@@ -270,7 +284,7 @@
           <div class="invitation-copy">
             <span class="eyebrow">YOUR INVITATION IS YOUR KEY</span>
             <h2 id="invitation-heading">Enter your <em>camera code.</em></h2>
-            <p>No app download and no guest account. Once verified, this device remembers your access until the invitation is regenerated, revoked, or the wedding camera closes.</p>
+            <p>No app or account needed. Enter the code from your invitation.</p>
           </div>
 
           <form class="invitation-form camera-code-form" id="invitation-form" novalidate>
@@ -283,12 +297,12 @@
               <button class="button primary" type="submit" id="check-invitation">Open camera →</button>
             </div>
             <p id="invitation-help" class="invitation-help">Eight letters or numbers. The dash is optional.</p>
-            <p class="invitation-status" id="invitation-status" role="status" aria-live="polite">Checking whether this device already has camera access…</p>
+            <p class="invitation-status" id="invitation-status" role="status" aria-live="polite">Checking your invitation…</p>
           </form>
 
           <div class="camera-gate-note">
             <span aria-hidden="true">✦</span>
-            <p>A code may be used on more than one device, but it still belongs to the same invitation. It never creates extra seats or additional photo allowance.</p>
+            <p>Your invited party shares one photo allowance, even on different phones.</p>
           </div>
         </section>
       </div>
@@ -405,8 +419,8 @@
             </div>
           </div>
 
-          <p class="camera-message" id="camera-message" role="status">Your invitation has been verified. Open the camera when you're ready.</p>
-          <p class="camera-fineprint" id="camera-fineprint">Photos are saved only after a successful secure upload to the private archive.</p>
+          <p class="camera-message" id="camera-message" role="status">You're ready! Open the camera to take photos.</p>
+          <p class="camera-fineprint" id="camera-fineprint">Keep this page open until your photos are saved.</p>
         </div>
 
         <div class="camera-code-modal" id="camera-code-modal" hidden role="dialog" aria-modal="true" aria-labelledby="camera-code-modal-title">
@@ -441,22 +455,24 @@
   <dialog class="camera-browser-dialog" id="camera-browser-dialog" aria-labelledby="camera-browser-title" aria-describedby="camera-browser-description">
     <div class="camera-browser-dialog-inner">
       <span class="eyebrow">WEDDING CAMERA</span>
-      <h2 id="camera-browser-title">Open in your browser</h2>
-      <p id="camera-browser-description">For a smoother wedding camera experience, use Chrome, Safari or your regular browser. Photos may stop uploading if you leave this in-app browser to check messages.</p>
-      <ol class="camera-browser-steps">
-        <li>Tap the three-dot menu (⋯) in this app.</li>
-        <li>Select <strong>Open in browser</strong> or a similar option.</li>
-        <li>If you cannot find it, copy your invitation link and paste it into your regular browser.</li>
-      </ol>
-      <button class="button primary" type="button" id="camera-browser-menu" autofocus>Use app menu to open browser</button>
-      <button class="button outlined dark" type="button" id="camera-browser-copy">Copy private invitation link</button>
+      <h2 id="camera-browser-title">Open in Chrome or Safari</h2>
+      <p id="camera-browser-description">To keep your wedding photos from being lost, use your phone's browser instead of Messenger.</p>
+      <div class="camera-browser-instruction">
+        <span class="camera-browser-dots" aria-hidden="true">⋯</span>
+        <div><strong>1. Tap the three dots (⋯)</strong><small>Look for the menu in Messenger.</small></div>
+        <div><strong>2. Choose “Open in browser”</strong><small>Or “Open in Chrome” / “Open in Safari”.</small></div>
+      </div>
+      <div class="camera-browser-fallback">
+        <p>Can't find the option?</p>
+        <button class="button primary" type="button" id="camera-browser-copy" autofocus>Copy invitation link</button>
+        <small>Then open Chrome or Safari and paste the link.</small>
+      </div>
       <div id="camera-browser-manual" hidden>
-        <label for="camera-browser-link">Your private invitation link</label>
+        <label for="camera-browser-link">Press and hold to copy your link</label>
         <input id="camera-browser-link" type="text" readonly autocomplete="off" spellcheck="false" />
       </div>
       <p id="camera-browser-status" role="status" aria-live="polite"></p>
-      <button class="camera-browser-dismiss" type="button" id="camera-browser-close">Continue viewing invitation &amp; RSVP</button>
-      <small>Camera access is available in your regular browser. Keep it open until your photos are saved.</small>
+      <button class="camera-browser-dismiss" type="button" id="camera-browser-close">Just view invitation &amp; RSVP</button>
     </div>
   </dialog>
 

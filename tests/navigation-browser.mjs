@@ -119,25 +119,39 @@ try{
   await page.goto(url+"#camera/"+fakeCode);
   const initial=await page.evaluate(({code,fakeCode})=>{
    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-camera");
-   const guest=new Function("guestAccessConfig","getGuestClient","callGuestFunction",code+"\nreturn {absorbInvitationUrl,verifyCode,enterCameraMode,restoreOnThisDevice,browserHandoffRequired};");
-   window.__guest=guest({enabled:false,driveUploadsEnabled:false},()=>({auth:{authStateReady:async()=>{},currentUser:{uid:"test",isAnonymous:true}}}),()=>async()=>({data:{}}));
-   // Suppress the unrelated remote identity lookup in this layout-only fixture.
+   const guest=new Function("guestAccessConfig","getGuestClient","callGuestFunction",code+"\nauthApi={setPersistence:async()=>{},browserLocalPersistence:{}};return {absorbInvitationUrl,verifyCode,enterCameraMode,restoreOnThisDevice,browserHandoffRequired};");
+   window.__guest=guest({enabled:false,driveUploadsEnabled:false},()=>({auth:{authStateReady:async()=>{},currentUser:{uid:"test",isAnonymous:true}}}),()=>async()=>({data:{partyLabel:"Sample Guest Family",invitedSeats:3,rsvp:"Yes",confirmedSeats:2}}));
    window.__guest.absorbInvitationUrl();
    return {blocked:window.__guest.browserHandoffRequired,hash:location.hash,open:document.querySelector("#camera-browser-dialog").open};
   },{code:guestCode,fakeCode});
   assert.equal(initial.blocked,fixture.blocked,fixture.name);
   assert.equal(initial.open,fixture.blocked);
   assert.equal(initial.hash,fixture.blocked?"#camera/"+fakeCode:"#camera");
+  await page.waitForFunction(()=>document.querySelector("#guest-welcome-rsvp").textContent==="RSVP: 2 attending");
+  assert.equal(await page.locator("#guest-invitation-recipient").textContent(),"For Sample Guest Family");
+  assert.equal(await page.locator("#guest-invitation-seat-summary").textContent(),"3 reserved seats");
+  const guide=page.locator("#guest-invitation-details-link");
+  assert.equal(await guide.getAttribute("href"),"./guest-details.html#"+fakeCode);
+  assert.ok(await guide.isVisible());assert.ok((await guide.boundingBox()).height>=44);
+  const cameraAction=page.locator("#guest-invitation-continue");
+  assert.ok(await cameraAction.isEnabled());
+  assert.ok((await guide.boundingBox()).y<(await cameraAction.boundingBox()).y);
+  assert.equal(await page.locator(".guest-invite-pass").getAttribute("open"),null);
   if(fixture.blocked){
    const dialog=page.locator("#camera-browser-dialog");
    assert.ok(await dialog.isVisible());
    const bounds=await dialog.boundingBox();assert.ok(bounds.width<=390 && bounds.height<=700);
-   await page.locator("#camera-browser-menu").click();
-   assert.match(await page.locator("#camera-browser-status").textContent(),/three-dot menu/);
+   assert.match(await dialog.textContent(),/Tap the three dots/);
+   assert.match(await dialog.textContent(),/Choose “Open in browser”/);
+   assert.equal(await dialog.locator("button").count(),2);
    assert.equal(new URL(page.url()).hash,"#camera/"+fakeCode);
    await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("blocked")}}}));
    await page.locator("#camera-browser-copy").click();
    assert.equal(await page.locator("#camera-browser-link").inputValue(),url+"#camera/"+fakeCode);
+   await page.evaluate(()=>{window.__copied="";Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.__copied=text;}}});});
+   await page.locator("#camera-browser-copy").click();
+   assert.equal(await page.evaluate(()=>window.__copied),url+"#camera/"+fakeCode);
+   assert.match(await page.locator("#camera-browser-status").textContent(),/Link copied/);
    await page.locator("#camera-browser-close").click();
    assert.equal(await dialog.isVisible(),false);
    assert.ok(await page.locator("#guest-invitation-landing").isVisible());
@@ -147,7 +161,18 @@ try{
    await page.evaluate(()=>window.__guest.enterCameraMode({cameraOpen:true}));
    assert.equal(await page.locator("#camera-session").isVisible(),false);
   }
-  console.log("PASS browser handoff",fixture.name);
+  if(!fixture.blocked){
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:720});
+      const layout=await page.evaluate(()=>{
+        const card=document.querySelector(".guest-welcome-card").getBoundingClientRect();
+        return {overflow:document.documentElement.scrollWidth>innerWidth+1,
+          cardFits:card.left>=-1&&card.right<=innerWidth+1};
+      });
+      assert.ok(layout.cardFits&&!layout.overflow,"Invitation landing overflows "+width+"px");
+    }
+  }
+  console.log("PASS browser handoff and personalized landing",fixture.name);
   await context.close();
  }
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

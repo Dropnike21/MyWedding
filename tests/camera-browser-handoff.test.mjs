@@ -23,7 +23,10 @@ test("all camera access entry points are guarded without altering the upload pip
  assert.match(guest,/if \(showBrowserHandoff\(code\)\) \{/);
  assert.match(guest,/if\(browserHandoffRequired\)\{\n    show\("Open this invitation/);
  assert.match(guest,/!browserHandoffRequired && secureGuestEnabled/);
- assert.match(html,/Continue viewing invitation &amp; RSVP/);
+ assert.match(html,/Just view invitation &amp; RSVP/);
+ assert.match(html,/Copy invitation link/);
+ assert.doesNotMatch(html,/id="camera-browser-menu"/);
+ assert.match(guest,/history\.replaceState\(null,"",invitationHandoffUrl\(handoffCode\)\)/);
  assert.match(guest,/if\(landingDetailsLink\)landingDetailsLink.hidden=false/);
  assert.match(guest,/navigator\.clipboard\.writeText\(link\)/);
  assert.match(guest,/handoffInput\.select\(\)/);

@@ -72,7 +72,7 @@
 
   const featureModules = new Map();
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261226-browser1" : BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261226-landing2" : BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -892,7 +892,7 @@
     );
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       WeddingUI.end(cameraLoader);
-      camera.message.textContent="This browser cannot open a camera here. Use HTTPS on a compatible device.";
+      camera.message.textContent="Camera unavailable. Try opening your invitation in Chrome or Safari.";
       camera.start.disabled=false;
       return;
     }
@@ -1285,7 +1285,7 @@
     const video=camera.video;
     if (camera.capturing || !camera.stream || !video.videoWidth || !video.videoHeight) return;
     if (cameraRemaining()<=0) {
-      camera.message.textContent="This invitation's 50-photo film roll is full.";
+      camera.message.textContent="You have no photos left.";
       camera.take.disabled=true;
       return;
     }
@@ -1317,8 +1317,8 @@
         addFilmFrame(thumbnail,number);
       }
       camera.message.textContent=camera.session?.dataset.liveUploads==="true"
-        ? "Uploading photo to the private archive…"
-        : "Photo captured. Waiting for archive confirmation…";
+        ? "Saving photo… Keep this page open."
+        : "Photo taken. Waiting to save…";
       document.dispatchEvent(new CustomEvent("wedding:photo-captured",{
         detail:{
           blob:photo,
@@ -2090,7 +2090,7 @@
       paintFilmFrame(record);persistFilmPreviews();
     }
     updateCameraQuota();
-    if(camera.message)camera.message.textContent="Saved to private Drive · "+cameraRemaining()+" frames left";
+    if(camera.message)camera.message.textContent="Photo saved · "+cameraRemaining()+" photos left";
   });
   document.addEventListener("wedding:photo-upload-failed",event=>{
     const data=event.detail||{};
