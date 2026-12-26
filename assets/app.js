@@ -1761,13 +1761,21 @@
       if(address)address.textContent=city || "Location to be confirmed";
       if(note)note.textContent="Please check your invitation for arrival details.";
       if(mapTitle)mapTitle.textContent=name || city || "Wedding venue";
-      if(mapFrame)mapFrame.src=destinationEmbed();
+      // Do not start a third-party map while a guest is on another route.
+      // The iframe already uses native lazy loading once the home route opens.
+      if(mapFrame&&document.body.dataset.activeView==="home")mapFrame.src=destinationEmbed();
+      else if(mapFrame)mapFrame.removeAttribute("src");
       routePreviewed=false;
       updateMapsLink();
       if(status)status.textContent="Enter your starting point to preview directions.";
     }
 
     document.addEventListener("wedding:public-details",event=>applyVenue(event.detail||{}));
+    document.addEventListener("wedding:view-change",event=>{
+      if(event.detail?.view==="home"&&destination&&mapFrame&&!mapFrame.hasAttribute("src")){
+        mapFrame.src=destinationEmbed();
+      }
+    });
 
     originInput?.addEventListener("input",()=>{
       geoOrigin="";
@@ -1982,8 +1990,22 @@
     const system=document.querySelector('[data-view="system"]');if(system)system.hidden=true;
   }
   document.addEventListener("wedding:organizer-access",event=>{document.body.dataset.organizerAuthorized=String(event.detail?.authorized===true);updateOrganizerNavigation();});
+  // Avoid the parser fetching images for hidden routes. Once activated,
+  // native image loading and the public-media subscription work as before.
+  function activateViewImages(section) {
+    if(!section)return;
+    for(const element of section.querySelectorAll("[data-view-srcset]")){
+      if(!element.hasAttribute("srcset"))element.setAttribute("srcset",element.dataset.viewSrcset);
+      element.removeAttribute("data-view-srcset");
+    }
+    for(const element of section.querySelectorAll("[data-view-src]")){
+      if(!element.hasAttribute("src"))element.setAttribute("src",element.dataset.viewSrc);
+      element.removeAttribute("data-view-src");
+    }
+  }
   function applyView(view) {
     document.body.dataset.activeView = view;
+    if(view==="home")initializeHomeExperience();
     updateOrganizerNavigation();
     if (view !== "home" && typeof closeHomeMusic === "function") closeHomeMusic();
     if (view !== "camera") {
@@ -2009,6 +2031,7 @@
 
     const activeSection = document.getElementById("view-" + view);
     if (activeSection) {
+      activateViewImages(activeSection);
       activeSection.querySelectorAll(".reveal").forEach(node => {
         if (!node.classList.contains("is-revealed") && revealObserver) revealObserver.observe(node);
       });
@@ -2028,7 +2051,10 @@
     }
     activeView = view;
     if(view==="home"||view==="camera"){
-      import(featureUrl("wedding-media.js")).then(m=>m.startMedia(view==="camera"?["invitationCover"]:m.HOME_SLOTS.filter(slot=>slot!=="invitationCover"))).catch(error=>console.warn("Website visuals unavailable:",error));
+      import(featureUrl("wedding-media.js")).then(m=>{
+        if(activeView!==view)return;
+        m.startMedia(view==="camera"?["invitationCover"]:m.HOME_SLOTS.filter(slot=>slot!=="invitationCover"));
+      }).catch(error=>console.warn("Website visuals unavailable:",error));
     }
 
     try {
@@ -2138,12 +2164,20 @@
     }).observe(plannerWorkspace, { childList: true });
   }
 
-  createAmbience();
+  // Decorative homepage work must not delay guests opening a private
+  // invitation or organizers opening their workspace.
+  let homeInitialized=false;
+  let closeHomeMusic;
+  function initializeHomeExperience(){
+    if(homeInitialized)return;
+    homeInitialized=true;
+    createAmbience();
+    closeHomeMusic=setupHomeMusic();
+    setupHeroParallax();
+    setupDeviceTilt();
+    setupSealSurprise();
+  }
   setupVenueJourney();
-  const closeHomeMusic = setupHomeMusic();
-  setupHeroParallax();
-  setupDeviceTilt();
-  setupSealSurprise();
   setupHeaderScroll();
   setupRipples();
   refreshInteractions();
