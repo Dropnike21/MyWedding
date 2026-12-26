@@ -72,7 +72,7 @@
 
   const featureModules = new Map();
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261225-camera4" : BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261226-browser1" : BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {

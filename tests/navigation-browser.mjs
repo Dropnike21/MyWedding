@@ -102,4 +102,52 @@ try{
   console.log("PASS visual guide",width);
   await page.close();
  }
+ // Exercise the real handoff module with synthetic guest identity only.
+ const guestCode=(await readFile(resolve(root,"assets/guest-camera.js"),"utf8"))
+  .replace(/^import .*$/gm,"")
+  .replace(/initializeGuestCameraAccess\(\);\s*$/,"");
+ const fakeCode="ABCDEFGH"; // synthetic test only, never a real invitation
+ for(const fixture of [
+  {name:"Messenger Android",ua:"Mozilla/5.0 (Linux; Android 15) [FBAN/Messenger;FBAV/500.0]",blocked:true},
+  {name:"Messenger iOS",ua:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) [FBAN/MessengerForiOS;FBAV/500.0]",blocked:true},
+  {name:"Chrome Android",ua:"Mozilla/5.0 (Linux; Android 15) Chrome/135.0.0.0 Mobile Safari/537.36",blocked:false},
+  {name:"Safari iOS",ua:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1",blocked:false}
+ ]){
+  const context=await browser.newContext({viewport:{width:390,height:700},userAgent:fixture.ua});
+  const page=await context.newPage();
+  await page.route("**/*",route=>route.request().resourceType()==="script"||!route.request().url().startsWith("http://127.0.0.1:")?route.abort():route.continue());
+  await page.goto(url+"#camera/"+fakeCode);
+  const initial=await page.evaluate(({code,fakeCode})=>{
+   document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-camera");
+   const guest=new Function("guestAccessConfig","getGuestClient","callGuestFunction",code+"\nreturn {absorbInvitationUrl,verifyCode,enterCameraMode,restoreOnThisDevice,browserHandoffRequired};");
+   window.__guest=guest({enabled:false,driveUploadsEnabled:false},()=>({auth:{authStateReady:async()=>{},currentUser:{uid:"test",isAnonymous:true}}}),()=>async()=>({data:{}}));
+   // Suppress the unrelated remote identity lookup in this layout-only fixture.
+   window.__guest.absorbInvitationUrl();
+   return {blocked:window.__guest.browserHandoffRequired,hash:location.hash,open:document.querySelector("#camera-browser-dialog").open};
+  },{code:guestCode,fakeCode});
+  assert.equal(initial.blocked,fixture.blocked,fixture.name);
+  assert.equal(initial.open,fixture.blocked);
+  assert.equal(initial.hash,fixture.blocked?"#camera/"+fakeCode:"#camera");
+  if(fixture.blocked){
+   const dialog=page.locator("#camera-browser-dialog");
+   assert.ok(await dialog.isVisible());
+   const bounds=await dialog.boundingBox();assert.ok(bounds.width<=390 && bounds.height<=700);
+   await page.locator("#camera-browser-menu").click();
+   assert.match(await page.locator("#camera-browser-status").textContent(),/three-dot menu/);
+   assert.equal(new URL(page.url()).hash,"#camera/"+fakeCode);
+   await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("blocked")}}}));
+   await page.locator("#camera-browser-copy").click();
+   assert.equal(await page.locator("#camera-browser-link").inputValue(),url+"#camera/"+fakeCode);
+   await page.locator("#camera-browser-close").click();
+   assert.equal(await dialog.isVisible(),false);
+   assert.ok(await page.locator("#guest-invitation-landing").isVisible());
+   const result=await page.evaluate(async code=>window.__guest.verifyCode(code),fakeCode);
+   assert.equal(result,false);assert.ok(await dialog.isVisible());
+   await page.locator("#camera-browser-close").click();
+   await page.evaluate(()=>window.__guest.enterCameraMode({cameraOpen:true}));
+   assert.equal(await page.locator("#camera-session").isVisible(),false);
+  }
+  console.log("PASS browser handoff",fixture.name);
+  await context.close();
+ }
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

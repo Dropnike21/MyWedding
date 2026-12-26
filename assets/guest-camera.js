@@ -65,9 +65,78 @@ let publishedWeddingDetails = window.WEDDING_PUBLIC_DETAILS || {};
 const cameraRequested = () => location.hash === "#camera" || location.hash.startsWith("#camera/");
 const secureGuestEnabled = guestAccessConfig.enabled;
 
+// Recognize known social-app webviews. Do not guess from touch support,
+// Safari's missing tokens, or the device OS alone.
+function isInAppBrowser(agent = navigator.userAgent) {
+  return /FBAN|FBAV|FB_IAB|FB4A|Messenger|Instagram/i.test(String(agent || ""));
+}
+const browserHandoffRequired = isInAppBrowser();
+const handoffDialog = document.getElementById("camera-browser-dialog");
+const handoffMenu = document.getElementById("camera-browser-menu");
+const handoffCopy = document.getElementById("camera-browser-copy");
+const handoffClose = document.getElementById("camera-browser-close");
+const handoffStatus = document.getElementById("camera-browser-status");
+const handoffManual = document.getElementById("camera-browser-manual");
+const handoffInput = document.getElementById("camera-browser-link");
+let handoffCode = "";
+let handoffReturnFocus = null;
+function invitationHandoffUrl(code, current = window.location.href) {
+  const url = new URL(current);
+  url.search = "";
+  url.hash = CODE_PATTERN.test(code || "") ? "camera/" + code : "camera";
+  return url.href;
+}
+function showBrowserHandoff(code = "") {
+  if (!browserHandoffRequired) return false;
+  handoffCode = CODE_PATTERN.test(code) ? code : "";
+  if (!handoffDialog) {
+    show("Open this invitation in Chrome or Safari to use the wedding camera.");
+    return true;
+  }
+  if (handoffStatus) handoffStatus.textContent = handoffCode ? "" :
+    "If your invitation code is not on this page, reopen the original link from your messages.";
+  if (handoffManual) handoffManual.hidden = true;
+  if (handoffInput) handoffInput.value = "";
+  if (!handoffDialog.open) {
+    handoffReturnFocus = document.activeElement;
+    handoffDialog.showModal();
+  }
+  return true;
+}
+function closeBrowserHandoff() {
+  if (handoffDialog?.open) handoffDialog.close();
+}
+handoffDialog?.addEventListener("close", () => {
+  if (handoffInput) handoffInput.value = "";
+  if (handoffManual) handoffManual.hidden = true;
+  handoffReturnFocus?.focus?.();
+  handoffReturnFocus = null;
+});
+handoffClose?.addEventListener("click",closeBrowserHandoff);
+handoffMenu?.addEventListener("click", () => {
+  // Restore the bearer fragment only for the explicit browser handoff.
+  // The fragment is not sent to the web server. Never put it in query params.
+  history.replaceState(null,"",invitationHandoffUrl(handoffCode));
+  if (handoffStatus) handoffStatus.textContent =
+    "Now tap the app’s three-dot menu (⋯) and choose Open in browser. If that option is missing, copy the link below.";
+});
+handoffCopy?.addEventListener("click",async()=>{
+  const link = invitationHandoffUrl(handoffCode);
+  try {
+    await navigator.clipboard.writeText(link);
+    if (handoffStatus) handoffStatus.textContent = "Copied. Open Chrome, Safari or your regular browser and paste the link.";
+  } catch {
+    // Clipboard APIs may be disabled in embedded browsers. Show the private
+    // link only after an explicit copy request so the guest can long-press it.
+    if (handoffManual) handoffManual.hidden = false;
+    if (handoffInput) {handoffInput.value=link;handoffInput.focus();handoffInput.select();}
+    if (handoffStatus) handoffStatus.textContent = "Copy is unavailable here. Press and hold the link to copy it manually.";
+  }
+});
+
 function driveUploadsActive() {
   return Boolean(
-    secureGuestEnabled && guestAccessConfig.driveUploadsEnabled &&
+    !browserHandoffRequired && secureGuestEnabled && guestAccessConfig.driveUploadsEnabled &&
     cameraAccess?.cameraOpen === true
   );
 }
@@ -308,6 +377,7 @@ function stopSharedFilmPolling() {
 }
 
 function enterCameraMode(data = {}) {
+  if (showBrowserHandoff(data.accessCode || pendingLinkCode || normalize(input.value))) return;
   sessionEpoch++;
   cameraAccess = {...data, sessionUid:getGuestClient().auth.currentUser?.uid || ""};
   hideInvitationLanding();
@@ -548,6 +618,7 @@ function showInvitationLanding(code) {
   if (!CODE_PATTERN.test(code) || !invitationLanding) return;
   pendingLinkCode=code;
   input.value=formatted(code);
+  if(landingContinue && browserHandoffRequired)landingContinue.textContent="Open camera in your browser";
   landingCode.textContent=formatted(code);
   if(landingDetailsLink){landingDetailsLink.href="./guest-details.html#"+code;landingDetailsLink.hidden=true;}
   if(landingContinue)landingContinue.disabled=true;
@@ -562,6 +633,7 @@ function showInvitationLanding(code) {
   if(landingRsvpStatus)landingRsvpStatus.textContent="";
   invitationLanding.hidden=false;
   gate.classList.add("has-invitation");
+  if (browserHandoffRequired) showBrowserHandoff(code);
   // The link itself is a bearer credential. Fetch only the named party and
   // seat count after anonymous auth + App Check; do not show private records.
   guestUser({create:true})
@@ -597,8 +669,11 @@ function absorbInvitationUrl() {
   const fragment=window.location.hash;
   if (!fragment.startsWith("#camera/")) return null;
   const code=normalize(fragment.slice("#camera/".length));
-  // Remove the bearer code from the visible address once it has been read.
-  window.history.replaceState(null,"",window.location.pathname+window.location.search+"#camera");
+  // Normal browsers retain the existing behavior of removing the code.
+  // In a detected in-app browser, preserve its original fragment for the
+  // app's native Open in browser menu, which uses the current page URL.
+  if (!browserHandoffRequired || !CODE_PATTERN.test(code))
+    window.history.replaceState(null,"",window.location.pathname+window.location.search+"#camera");
   if (!CODE_PATTERN.test(code)) {
     show("That invitation link has an invalid camera code.","error");
     return null;
@@ -609,6 +684,7 @@ function absorbInvitationUrl() {
 landingContinue?.addEventListener("click",async()=>{
   const code=pendingLinkCode;
   if(!CODE_PATTERN.test(code||""))return;
+  if(showBrowserHandoff(code))return;
   landingContinue.disabled=true;
   landingStatus.textContent="Verifying your invitation…";
   try {
@@ -621,6 +697,7 @@ landingContinue?.addEventListener("click",async()=>{
 });
 landingAnotherCode?.addEventListener("click",()=>{
   hideInvitationLanding();
+  if(browserHandoffRequired)history.replaceState(null,"",location.pathname+location.search+"#camera");
   show("Enter a different camera code below.");
   input.focus();
 });
@@ -643,6 +720,10 @@ async function verifyCode(code, { fromLink = false, switching = false } = {}) {
     return false;
   }
 
+  if (showBrowserHandoff(code)) {
+    report("Open your invitation in Chrome or Safari to use the wedding camera.");
+    return false;
+  }
   if (verificationInProgress) return false;
   verificationInProgress = true;
   sessionEpoch++;
@@ -707,6 +788,10 @@ async function verifyCode(code, { fromLink = false, switching = false } = {}) {
 
 async function restoreOnThisDevice() {
   if (!cameraRequested() || sessionRestoring || pendingLinkCode || verificationInProgress || cameraAccess) return;
+  if(browserHandoffRequired){
+    show("Open this invitation in Chrome or Safari to use the wedding camera.");
+    return;
+  }
   sessionRestoring = true;
   const restoreEpoch = sessionEpoch;
 
@@ -825,7 +910,9 @@ async function initializeGuestCameraAccess() {
   }
 
   if (pendingLinkCode) {
-    landingStatus.textContent="Your invitation is ready. Tap Open your wedding camera to continue.";
+    landingStatus.textContent=browserHandoffRequired
+      ?"Your invitation and RSVP are available here. Open the camera in your regular browser."
+      :"Your invitation is ready. Tap Open your wedding camera to continue.";
   }
 }
 

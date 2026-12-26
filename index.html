@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
   <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-nav2" />
-  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261225-organizer1" />
-  <script src="./assets/app.js?v=20261225-visual1-camera4" defer></script>
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261226-browser1" />
+  <script src="./assets/app.js?v=20261225-visual1-browser1" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -437,6 +437,28 @@
       <div class="project-state"><div><span class="eyebrow">PROJECT STATUS</span><h2>We're building the foundation.</h2><p>The private Wedding Studio is connected to Firebase for organizer planning data. Guest invitation verification, live RSVPs, invitation-specific camera access, and private Drive photo archiving use the production Firebase backend. <span id="firebase-status">Firebase status loads when this section opens.</span></p></div><a class="button outlined dark" href="https://github.com/Dropnike21/MyWedding" target="_blank" rel="noopener noreferrer">View repository <span>↗</span></a></div>
     </section>
   </main>
+
+  <dialog class="camera-browser-dialog" id="camera-browser-dialog" aria-labelledby="camera-browser-title" aria-describedby="camera-browser-description">
+    <div class="camera-browser-dialog-inner">
+      <span class="eyebrow">WEDDING CAMERA</span>
+      <h2 id="camera-browser-title">Open in your browser</h2>
+      <p id="camera-browser-description">For a smoother wedding camera experience, use Chrome, Safari or your regular browser. Photos may stop uploading if you leave this in-app browser to check messages.</p>
+      <ol class="camera-browser-steps">
+        <li>Tap the three-dot menu (⋯) in this app.</li>
+        <li>Select <strong>Open in browser</strong> or a similar option.</li>
+        <li>If you cannot find it, copy your invitation link and paste it into your regular browser.</li>
+      </ol>
+      <button class="button primary" type="button" id="camera-browser-menu" autofocus>Use app menu to open browser</button>
+      <button class="button outlined dark" type="button" id="camera-browser-copy">Copy private invitation link</button>
+      <div id="camera-browser-manual" hidden>
+        <label for="camera-browser-link">Your private invitation link</label>
+        <input id="camera-browser-link" type="text" readonly autocomplete="off" spellcheck="false" />
+      </div>
+      <p id="camera-browser-status" role="status" aria-live="polite"></p>
+      <button class="camera-browser-dismiss" type="button" id="camera-browser-close">Continue viewing invitation &amp; RSVP</button>
+      <small>Camera access is available in your regular browser. Keep it open until your photos are saved.</small>
+    </div>
+  </dialog>
 
   <footer><span class="footer-brand">A <em>&</em> J</span><div>Built for a day we'll never forget.</div><small>© 2026 Angela & Joseph · Route location is used only for directions and is not stored</small><a class="organizer-entry" href="#planner" aria-label="Organizer sign-in to Wedding Studio"><span aria-hidden="true">◇</span> Organizer sign-in</a></footer>
 </body>
