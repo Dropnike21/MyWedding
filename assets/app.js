@@ -17,7 +17,8 @@
       document.body.classList.remove("global-loading-blocking");
       return;
     }
-    const latest = tasks[tasks.length - 1];
+    const blockingTasks=tasks.filter(task=>task.blocking);
+    const latest = blockingTasks.at(-1) || tasks.at(-1);
     loaderEl.hidden = false;
     if (loaderTitle) loaderTitle.textContent = latest.title || "Working on it…";
     if (loaderDetail) loaderDetail.textContent = latest.detail || "Just a moment.";
@@ -32,12 +33,12 @@
       const token = ++loaderSequence;
       const task = {
         title, detail,
-        blocking: options.blocking !== false,
+        blocking: options.blocking === true,
         visible: false,
         timer: null,
       };
       loaderTasks.set(token, task);
-      const delay = Number.isFinite(options.delay) ? options.delay : 140;
+      const delay = Number.isFinite(options.delay) ? options.delay : 300;
       task.timer = setTimeout(() => {
         if (!loaderTasks.has(token)) return;
         task.visible = true;
@@ -72,7 +73,7 @@
 
   const featureModules = new Map();
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file === "guest-camera.js" ? "20261226-landing2" : BUILD), assetBase).href;
+    return new URL(file + "?v=" + (["guest-camera.js","wedding-media.js","planner.js"].includes(file) ? "20261227-media1" : BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -89,8 +90,8 @@
         system: ["Checking project services…", "Loading Firebase configuration status."],
       }[view];
       const token = WeddingUI.begin(copy[0], copy[1], {
-        blocking: view !== "system",
-        delay: 120,
+        blocking: false,
+        delay: 300,
       });
       const promise = import(featureUrl(file))
         .catch(error => {
@@ -2026,6 +2027,9 @@
       applyView(view);
     }
     activeView = view;
+    if(view==="home"||view==="camera"){
+      import(featureUrl("wedding-media.js")).then(m=>m.startMedia(view==="camera"?["invitationCover"]:m.HOME_SLOTS.filter(slot=>slot!=="invitationCover"))).catch(error=>console.warn("Website visuals unavailable:",error));
+    }
 
     try {
       await ensureViewModule(view);
@@ -2148,7 +2152,6 @@
   // protected Firebase Cloud Functions and owner-managed camera access.
   // Date, weekday, countdown and venue are read from the public-safe
   // Firebase projection, never from the private organizer document.
-  import(featureUrl("wedding-media.js")).then(m=>m.startMedia(m.HOME_SLOTS)).catch(error=>console.warn("Website visuals unavailable:",error));
   import(featureUrl("public-wedding.js"))
     .then(module=>module.start())
     .catch(error=>console.warn("Public wedding details unavailable:",error));

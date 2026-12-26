@@ -32,7 +32,7 @@ test("only authenticated owners publish bounded public media documents",()=>{
  assert.match(section,/allow create, update: if isOwner\(\) && validSlot\(\)/);
  assert.match(section,/src.size\(\) <= 180000/);
  assert.match(section,/keys\(\).hasOnly\(\["src", "caption", "colors", "updatedAt"\]\)/);
- assert.match(planner,/mountMediaEditor\(root.querySelector\("#home-media-editor"\),HOME_SLOTS\)/);
+ assert.match(planner,/mountMediaEditor\(root.querySelector\("#home-media-editor"\),ALL_MEDIA_SLOTS\)/);
  assert.match(planner,/mountMediaEditor\(root.querySelector\("#guide-media-editor"\),GUIDE_SLOTS\)/);
 });
 test("public navigation hides project blueprint and planner until organizer access",()=>{
@@ -41,4 +41,14 @@ test("public navigation hides project blueprint and planner until organizer acce
  assert.match(app,/organizerAuthorized!=="true"/);
  assert.match(planner,/authorized:true/);assert.match(planner,/authorized:false/);
  assert.match(guide,/id="guest-details-camera-link" hidden/);
+});
+
+test("placement-first image manager checks exact reused sources and delays routine loaders",()=>{
+ assert.match(media,/MEDIA_GROUPS/);assert.match(media,/data-editor-slot/);
+ assert.match(media,/value\.src===src/);
+ assert.match(media,/await Promise\.all\(ALL_MEDIA_SLOTS\.map/);
+ assert.match(media,/await setDoc\(reference\(db,slot\)/);
+ assert.match(media,/records\.set\(slot,normalizeMedia\(slot/);
+ assert.match(app,/blocking: options\.blocking === true/);
+ assert.match(app,/blocking: false,\s*delay: 300/);
 });

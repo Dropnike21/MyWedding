@@ -580,7 +580,7 @@ landingRsvpForm?.addEventListener("submit",async event=>{
   const attendingSeats=selected==="Yes"?Math.min(maxSeats,Math.max(1,Number(landingSeatSelect?.value||1))):0;
   if(landingRsvpSave)landingRsvpSave.disabled=true;
   if(landingRsvpStatus)landingRsvpStatus.textContent="Saving your RSVP…";
-  const token=window.WeddingUI?.begin("Saving RSVP…","Updating your private invitation.",{blocking:true,delay:120});
+  const token=window.WeddingUI?.begin("Saving RSVP…","Updating your private invitation.",{blocking:false,delay:300});
   try{
     // Redemption creates the private guest session required to submit an RSVP.
     await redeem(code);
@@ -732,7 +732,7 @@ async function verifyCode(code, { fromLink = false, switching = false } = {}) {
   const verifyLoader = window.WeddingUI?.begin(
     switching ? "Switching camera pass…" : "Verifying invitation…",
     "Checking secure guest access.",
-    { blocking: true, delay: 160 }
+    { blocking: false, delay: 300 }
   );
   report(
     fromLink ? "Opening your private wedding camera…" :
@@ -798,7 +798,7 @@ async function restoreOnThisDevice() {
   const restoreLoader = window.WeddingUI?.begin(
     "Restoring camera pass…",
     "Checking the saved invitation session on this device.",
-    { blocking: true, delay: 180 }
+    { blocking: false, delay: 300 }
   );
   try {
     const session = await checkRememberedSession();
