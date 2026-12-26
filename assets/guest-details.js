@@ -1,7 +1,7 @@
 import { guestAccessConfig } from "./guest-config.js?v=20261119-guestdetails1";
 import { getGuestClient, callGuestFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 import { start as startPublicWedding } from "./public-wedding.js?v=20261225-visual1";
-import {startMedia,GUIDE_SLOTS} from "./wedding-media.js?v=20261227-media1";
+import {startMedia} from "./wedding-media.js?v=20261227-media1";
 
 const CODE_PATTERN=/^[A-HJ-NP-Z2-9]{8}$/;
 const normalize=value=>String(value||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,8);
