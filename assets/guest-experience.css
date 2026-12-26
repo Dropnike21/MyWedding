@@ -56,3 +56,13 @@
 #camera-browser-manual{display:grid;gap:5px;min-width:0}
 #camera-browser-manual[hidden]{display:none}
 #camera-browser-link{width:100%;min-width:0;box-sizing:border-box;padding:10px;border:1px solid #bfc7c5;border-radius:6px;background:white;color:#253c38;font:inherit}
+
+/* Short, action-first browser help. */
+.camera-browser-dialog-inner{gap:14px}
+.camera-browser-instruction{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;padding:14px;background:#f0efe8;border-radius:12px;align-items:start}
+.camera-browser-dots{grid-row:span 2;display:grid;place-items:center;width:44px;height:44px;background:#fffdf8;border:1px solid #d9d8cb;border-radius:12px;font-size:28px;line-height:1}
+.camera-browser-instruction strong{display:block;font-size:.94rem;line-height:1.35}
+.camera-browser-instruction small,.camera-browser-fallback small{display:block;font-size:.83rem;line-height:1.45;margin-top:4px}
+.camera-browser-fallback{display:grid;gap:6px}
+.camera-browser-fallback p{font-weight:600}
+.camera-browser-dismiss{text-align:center}

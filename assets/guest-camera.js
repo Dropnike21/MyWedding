@@ -72,7 +72,6 @@ function isInAppBrowser(agent = navigator.userAgent) {
 }
 const browserHandoffRequired = isInAppBrowser();
 const handoffDialog = document.getElementById("camera-browser-dialog");
-const handoffMenu = document.getElementById("camera-browser-menu");
 const handoffCopy = document.getElementById("camera-browser-copy");
 const handoffClose = document.getElementById("camera-browser-close");
 const handoffStatus = document.getElementById("camera-browser-status");
@@ -89,12 +88,15 @@ function invitationHandoffUrl(code, current = window.location.href) {
 function showBrowserHandoff(code = "") {
   if (!browserHandoffRequired) return false;
   handoffCode = CODE_PATTERN.test(code) ? code : "";
+  // Keep the private code in the current fragment for the native app menu.
+  // This also supports guests who entered their code manually.
+  history.replaceState(null,"",invitationHandoffUrl(handoffCode));
   if (!handoffDialog) {
     show("Open this invitation in Chrome or Safari to use the wedding camera.");
     return true;
   }
   if (handoffStatus) handoffStatus.textContent = handoffCode ? "" :
-    "If your invitation code is not on this page, reopen the original link from your messages.";
+    "Open your original invitation link if you need your code.";
   if (handoffManual) handoffManual.hidden = true;
   if (handoffInput) handoffInput.value = "";
   if (!handoffDialog.open) {
@@ -113,24 +115,17 @@ handoffDialog?.addEventListener("close", () => {
   handoffReturnFocus = null;
 });
 handoffClose?.addEventListener("click",closeBrowserHandoff);
-handoffMenu?.addEventListener("click", () => {
-  // Restore the bearer fragment only for the explicit browser handoff.
-  // The fragment is not sent to the web server. Never put it in query params.
-  history.replaceState(null,"",invitationHandoffUrl(handoffCode));
-  if (handoffStatus) handoffStatus.textContent =
-    "Now tap the app’s three-dot menu (⋯) and choose Open in browser. If that option is missing, copy the link below.";
-});
 handoffCopy?.addEventListener("click",async()=>{
   const link = invitationHandoffUrl(handoffCode);
   try {
     await navigator.clipboard.writeText(link);
-    if (handoffStatus) handoffStatus.textContent = "Copied. Open Chrome, Safari or your regular browser and paste the link.";
+    if (handoffStatus) handoffStatus.textContent = "Link copied! Open Chrome or Safari and paste it.";
   } catch {
     // Clipboard APIs may be disabled in embedded browsers. Show the private
     // link only after an explicit copy request so the guest can long-press it.
     if (handoffManual) handoffManual.hidden = false;
     if (handoffInput) {handoffInput.value=link;handoffInput.focus();handoffInput.select();}
-    if (handoffStatus) handoffStatus.textContent = "Copy is unavailable here. Press and hold the link to copy it manually.";
+    if (handoffStatus) handoffStatus.textContent = "Press and hold the link, then tap Copy.";
   }
 });
 
@@ -196,16 +191,11 @@ async function callUploadFunction(name, data, expectedUid) {
 
 function photoFailureMessage(stage, error) {
   const code = String(error?.code || "");
-  if (code.includes("unauthenticated")) return "Camera session expired. Reopen your original invitation. Photo not confirmed.";
-  if (code.includes("permission-denied") && stage==="finalization") return "Files transferred; archive confirmation failed. Photo not counted.";
-  if (code.includes("permission-denied")) return "Camera access could not be verified. Reopen your invitation. Photo not confirmed.";
-  if (code.includes("resource-exhausted")) return "Photo limit or service quota reached. Photo not confirmed.";
-  return ({
-    preparation:"Could not prepare Drive upload.",
-    raw:"Original photo transfer failed.",
-    watermarked:"Wedding copy transfer failed.",
-    finalization:"Photo confirmation failed."
-  }[stage] || "Photo upload failed.") + " Photo not confirmed. Please try again.";
+  if (code.includes("unauthenticated")) return "Camera access expired. Reopen your invitation. Photo not saved.";
+  if (code.includes("permission-denied") && stage==="finalization") return "We couldn't confirm this photo. It hasn't used your photo allowance.";
+  if (code.includes("permission-denied")) return "Reopen your invitation to use the camera. Photo not saved.";
+  if (code.includes("resource-exhausted")) return "Photo could not be saved. Check your remaining photos.";
+  return "Photo not saved. Check your connection and try again.";
 }
 
 async function uploadCapturedPhoto(detail, session) {
@@ -268,7 +258,7 @@ async function uploadCapturedPhoto(detail, session) {
     }
     if (cameraMessage) {
       cameraMessage.textContent =
-        "Memory saved privately · " + finalized.photosRemaining + " frames left";
+        "Photo saved · " + finalized.photosRemaining + " photos left";
     }
     document.dispatchEvent(new CustomEvent("wedding:photo-uploaded", {
       detail:{...finalized,localSequence:detail.localSequence,filmScope:detail.filmScope}
@@ -393,8 +383,8 @@ function enterCameraMode(data = {}) {
   cameraSession.dataset.liveUploads = String(driveUploadsActive());
   const fineprint=document.getElementById("camera-fineprint");
   if(fineprint) fineprint.textContent=driveUploadsActive()
-    ? "Photos upload privately to Drive. Only confirmed uploads use a frame."
-    : "Camera access is closed. Ask an organizer to enable this invitation.";
+    ? "Keep this page open until your photos are saved. Dark = saving · × = not saved."
+    : "The camera is closed. Please ask the couple for help.";
   cameraSession.dataset.photosUsed = String(Math.max(0, Number(data.photosUsed || 0)));
   cameraButton.disabled = !data.cameraOpen;
   cameraButton.setAttribute("aria-disabled", String(!data.cameraOpen));
@@ -618,7 +608,7 @@ function showInvitationLanding(code) {
   if (!CODE_PATTERN.test(code) || !invitationLanding) return;
   pendingLinkCode=code;
   input.value=formatted(code);
-  if(landingContinue && browserHandoffRequired)landingContinue.textContent="Open camera in your browser";
+  if(landingContinue && browserHandoffRequired)landingContinue.textContent="Open wedding camera";
   landingCode.textContent=formatted(code);
   if(landingDetailsLink){landingDetailsLink.href="./guest-details.html#"+code;landingDetailsLink.hidden=true;}
   if(landingContinue)landingContinue.disabled=true;
@@ -627,7 +617,7 @@ function showInvitationLanding(code) {
   if(recipient)recipient.textContent="For our invited guests";
   updateLandingDate();
   landingMode.textContent="YOU'RE INVITED";
-  landingStatus.textContent="Checking your invitation details securely…";
+  landingStatus.textContent="Checking your invitation…";
   landingInvitationDetails=null;
   if(landingRsvpForm)landingRsvpForm.hidden=true;
   if(landingRsvpStatus)landingRsvpStatus.textContent="";
@@ -648,12 +638,12 @@ function showInvitationLanding(code) {
         seats+" reserved seat"+(seats===1?"":"s")+" for this invitation.";
       if(landingDetailsLink)landingDetailsLink.hidden=false;
       if(landingContinue)landingContinue.disabled=false;
-      landingStatus.textContent="Invitation verified. View the guest details page first, then return here whenever you're ready to use the wedding camera.";
+      landingStatus.textContent="Choose Wedding details & RSVP or open the wedding camera.";
     })
     .catch(error=>{
       if(pendingLinkCode===code){
         if(landingContinue)landingContinue.disabled=false;
-        landingStatus.textContent="Invitation details aren't available yet. Try verifying the code or reopen your invitation.";
+        landingStatus.textContent="We couldn't load your invitation. Reopen your link or try again.";
       }
       console.warn("Could not load invitation details:",error?.code||error);
     });
@@ -795,7 +785,7 @@ async function restoreOnThisDevice() {
   sessionRestoring = true;
   const restoreEpoch = sessionEpoch;
 
-  show("Checking whether this phone already has wedding camera access…");
+  show("Checking your invitation…");
   const restoreLoader = window.WeddingUI?.begin(
     "Restoring camera pass…",
     "Checking the saved invitation session on this device.",
@@ -911,8 +901,8 @@ async function initializeGuestCameraAccess() {
 
   if (pendingLinkCode) {
     landingStatus.textContent=browserHandoffRequired
-      ?"Your invitation and RSVP are available here. Open the camera in your regular browser."
-      :"Your invitation is ready. Tap Open your wedding camera to continue.";
+      ?"You can RSVP here. Use Chrome or Safari for the camera."
+      :"Your invitation is ready. Choose what you'd like to do.";
   }
 }
 
