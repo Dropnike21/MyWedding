@@ -16,6 +16,17 @@ const seatSelect=document.getElementById("guest-details-seat-select");
 const rsvpStatus=document.getElementById("guest-details-rsvp-status");
 const cameraLink=document.getElementById("guest-details-camera-link");
 const deadlineNotice=document.getElementById("guest-rsvp-deadline-notice");
+const guideNav=document.getElementById("guest-guide-nav");
+// Buttons scroll within the page without changing the private invitation
+// fragment. Refreshing after a section jump still verifies the original code.
+guideNav?.addEventListener("click",event=>{
+  const button=event.target.closest("[data-guide-section]");
+  if(!button)return;
+  const section=document.getElementById(button.dataset.guideSection);
+  if(!section)return;
+  section.focus({preventScroll:true});
+  section.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+});
 let published=window.WEDDING_PUBLIC_DETAILS||{};
 let invitation=null;
 let authApi=null;
@@ -114,10 +125,11 @@ async function loadInvitation(){
   const response=await callGuestFunction("getInvitationDetails")({code});
   invitation=response.data||{};
   cameraLink.hidden=false;
+  if(guideNav)guideNav.hidden=false;
   startMedia(GUIDE_SLOTS);
   renderInvitation();
   configureConfirmation();
-  status.textContent="Private invitation verified.";
+  status.textContent="Your invitation is ready.";
 }
 form?.addEventListener("change",event=>{
   if(event.target?.name!=="rsvp")return;
@@ -133,6 +145,9 @@ form?.addEventListener("submit",async event=>{
   const button=form.querySelector('button[type="submit"]');
   if(button.disabled)return;
   const original=button.textContent;
+  const choices=[...form.querySelectorAll('input[name="rsvp"],select')];
+  const previousDisabled=choices.map(control=>control.disabled);
+  choices.forEach(control=>control.disabled=true);
   button.disabled=true;button.textContent="Saving RSVP…";form.setAttribute("aria-busy","true");
   rsvpStatus.dataset.feedback="pending";rsvpStatus.textContent="Saving attendance…";
   try{
@@ -148,7 +163,7 @@ form?.addEventListener("submit",async event=>{
     console.error(error);
     rsvpStatus.dataset.feedback="error";
     rsvpStatus.textContent=String(error?.code||"").includes("failed-precondition")?"Website confirmation is closed. Contact the couple directly to confirm or change attendance.":"Attendance could not be saved. Reopen your invitation and try again, or contact the couple.";
-  }finally{button.disabled=false;button.textContent=original;form.removeAttribute("aria-busy")}
+  }finally{button.disabled=false;button.textContent=original;choices.forEach((control,index)=>control.disabled=previousDisabled[index]);form.removeAttribute("aria-busy")}
 });
 
 document.addEventListener("wedding:public-details",event=>{
@@ -160,6 +175,7 @@ startPublicWedding().catch(error=>console.warn("Could not load public wedding de
 loadInvitation().catch(error=>{
   console.error(error);
   invitation=null;
+  if(guideNav)guideNav.hidden=true;
   configureConfirmation();
   status.textContent="We couldn't verify this private invitation. Please reopen the original invitation link.";
 });
