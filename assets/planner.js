@@ -1121,7 +1121,7 @@ function invitationServiceError(error, service = "invitation service") {
 let issuedInvitationLink="";
 let issuedInvitationMessage="";
 function guestInvitationUrl(code) {
-  return window.location.origin+window.location.pathname+"#camera/"+String(code);
+  return new URL("./guest-details.html#"+String(code),window.location.href).href;
 }
 function invitationManagerCard() {
   if(organizerRole!=="owner")return "";

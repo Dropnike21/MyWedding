@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {chromium} from "playwright";
 const current=process.cwd(),baseline=resolve(current,process.env.BASELINE_DIR||"benchmark-baseline");
 const versions=[["before",baseline],["after",current]];
-const fixtures=[["invitation","#camera/ABCDEFGH","camera"],["studio","#planner","planner"],["home","#home","home"]];
+const fixtures=[["camera-entry","?camera=1#camera/ABCDEFGH","camera"],["studio","#planner","planner"],["home","#home","home"]];
 const profiles=[["mobile",{width:390,height:844},true],["desktop",{width:1280,height:800},false]];
 const types={".html":"text/html",".css":"text/css",".js":"text/javascript",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml"};
 const stub='export const HOME_SLOTS=["heroDesktop","heroMobile","invitationCover"];export function startMedia(){};export function start(){}';
@@ -73,7 +73,7 @@ try{
      let photoBytes=0;
      for(const file of photos)photoBytes+=(await stat(resolve(root,"."+file))).size;
      const sample={photoRequests:photos.size,photoBytes,localRequests:requests.length,photos:[...photos].map(x=>x.split("/").pop()).sort(),...timing};
-     if(version==="after"&&route==="invitation")assert.deepEqual(sample.photos,["invitation-cover.webp"]);
+     if(version==="after"&&route==="camera-entry")assert.deepEqual(sample.photos,["invitation-cover.webp"]);
      if(version==="after"&&route==="studio")assert.equal(sample.photoRequests,0);
      if(version==="after"&&route==="home")assert.ok(!sample.photos.includes("invitation-cover.webp"));
      samples[version].push(sample);

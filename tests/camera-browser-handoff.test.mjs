@@ -14,8 +14,8 @@ test("only known social webviews are blocked, not regular mobile browsers",()=>{
 test("copy handoff uses same site with private code in fragment only",()=>{
  const fn=runInNewContext(link+"\ninvitationHandoffUrl",{URL,CODE_PATTERN:/^[A-HJ-NP-Z2-9]{8}$/});
  const current="https://example.test/MyWedding/?tracking=1#camera";
- assert.equal(fn("ABCDEFGH",current),"https://example.test/MyWedding/#camera/ABCDEFGH");
- assert.equal(fn("invalid",current),"https://example.test/MyWedding/#camera");
+ assert.equal(fn("ABCDEFGH",current),"https://example.test/MyWedding/?camera=1#camera/ABCDEFGH");
+ assert.equal(fn("invalid",current),"https://example.test/MyWedding/?camera=1#camera");
 });
 test("all camera access entry points are guarded without altering the upload pipeline",()=>{
  assert.doesNotThrow(()=>new Script(guest.replace(/^import .*\n/gm,"")));

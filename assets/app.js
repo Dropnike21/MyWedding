@@ -83,7 +83,7 @@
     return cameraControlsPromise;
   }
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-controls1":file==="planner.js"?"20261227-feedback1":["guest-camera.js","wedding-media.js"].includes(file)?"20261227-media1":BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-controls1":file==="planner.js"?"20261227-booklet1":file==="guest-camera.js"?"20261227-booklet1":file==="wedding-media.js"?"20261227-media1":BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -792,6 +792,13 @@
   }
 
   async function switchView(next) {
+    // Previously issued personalized links open the booklet. The explicit
+    // camera destination is marked without putting a private code in a query.
+    const invitationMatch=/^camera\/([A-HJ-NP-Z2-9]{8})$/i.exec(next);
+    if(invitationMatch&&new URL(location.href).searchParams.get("camera")!=="1"){
+      location.replace(new URL("./guest-details.html#"+invitationMatch[1].toUpperCase(),location.href).href);
+      return;
+    }
     const requested = next.startsWith("camera/") ? "camera" : next;
     const view = views.has(requested) ? requested : "home";
 

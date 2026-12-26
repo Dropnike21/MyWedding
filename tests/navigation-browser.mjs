@@ -73,7 +73,7 @@ try{
 
  // Request-count budget using the real app with local stub feature modules.
  // Fresh contexts avoid HTTP cache masking unnecessary image requests.
- for(const fixture of [{hash:"#camera/ABCDEFGH",view:"camera",expected:"invitation-cover.webp"},{hash:"#planner",view:"planner",expected:null},{hash:"#home",view:"home",expected:"hero-desktop.webp"}]){
+ for(const fixture of [{hash:"?camera=1#camera/ABCDEFGH",view:"camera",expected:"invitation-cover.webp"},{hash:"#planner",view:"planner",expected:null},{hash:"#home",view:"home",expected:"hero-desktop.webp"}]){
   const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
   const page=await context.newPage();
   const images=[],scripts=[];
@@ -109,9 +109,27 @@ try{
   }
   await context.close();
  }
- // Verify the guest guide with a synthetic invitation and server response.
+ // Legacy invitation links continue to work without initializing the camera.
+ {
+  const page=await browser.newPage({viewport:{width:390,height:720},userAgent:"Mozilla/5.0 [FBAN/Messenger;FBAV/500.0]"});
+  const scripts=[];
+  page.on("request",req=>{if(req.resourceType()==="script")scripts.push(new URL(req.url()).pathname);});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&uri.pathname!=="/assets/app.js")return route.fulfill({contentType:"text/javascript",body:'export function start(){}'});
+    return route.continue();
+  });
+  await page.goto(url+"#camera/ABCDEFGH");
+  await page.waitForURL("**/guest-details.html#ABCDEFGH");
+  assert.ok(await page.locator("#book-cover").isVisible());
+  assert.ok(!scripts.includes("/assets/guest-camera.js")&&!scripts.includes("/assets/camera-controls.js"));
+  console.log("PASS legacy personalized link redirects to booklet");
+  await page.close();
+ }
+ // Verify the guest booklet with a synthetic invitation and server response.
  const guideCode=(await readFile(resolve(root,"assets/guest-details.js"),"utf8")).replace(/^import .*$/gm,"").replace("let authApi=null;","let authApi={setPersistence:async()=>{},browserLocalPersistence:{},signInAnonymously:async()=>{}};");
- for(const width of [320,390,768]){
+ for(const width of [320,390,768,1024,1440]){
   const page=await browser.newPage({viewport:{width,height:720},reducedMotion:"reduce"});
   await page.route("**/*",route=>route.request().resourceType()==="script"||!route.request().url().startsWith("http://127.0.0.1:")?route.abort():route.continue());
   await page.goto(url.replace("index.html","guest-details.html")+"#ABCDEFGH");
@@ -127,9 +145,25 @@ try{
    new Function("guestAccessConfig","getGuestClient","callGuestFunction","startPublicWedding","startMedia","GUIDE_SLOTS",code)({callableName:"redeemInvitation"},()=>({auth:{currentUser:{uid:"synthetic",isAnonymous:true}}}),calls,async()=>{},()=>{},[]);
   },guideCode);
   await page.waitForFunction(()=>!document.querySelector("#guest-guide-nav").hidden);
+  assert.ok(await page.locator("#book-cover").isVisible());
+  assert.equal(await page.locator("#booklet-page-number").textContent(),"1 / 8");
+  assert.ok(await page.locator("#booklet-prev").isDisabled());
+  assert.equal(await page.locator("#guest-details-rsvp-form").isVisible(),false);
+  assert.equal(await page.locator("#book-welcome img").getAttribute("src"),null);
+  await page.locator("#booklet-open").click();
+  assert.ok(await page.locator("#book-welcome").isVisible());
+  assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"2–3 / 8":"2 / 8");
+  assert.equal(await page.locator("#guest-details-party").textContent(),"For Sample Guest");
+  assert.equal(await page.locator("#booklet-reserved-seats").textContent(),"3 seats");
+  assert.ok(await page.locator("#book-welcome img").getAttribute("src"));
+  assert.equal(await page.locator("#guest-essentials-section").isVisible(),width>=900);
+  await page.locator("#booklet-next").click();
+  assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"4–5 / 8":"3 / 8");
+  await page.locator("#booklet-prev").click();
+  assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"2–3 / 8":"2 / 8");
+  await page.locator("#booklet-contents summary").click();
+  await page.locator('#guest-guide-nav [data-guide-section="guest-rsvp-section"]').click();
   assert.ok(await page.locator("#guest-details-rsvp-form").isVisible());
-  assert.ok((await page.locator("#guest-rsvp-section").boundingBox()).y<(await page.locator("#guest-guide-section").boundingBox()).y);
-  await page.locator('[data-guide-section="guest-rsvp-section"]').click();
   assert.equal(new URL(page.url()).hash,"#ABCDEFGH");
   assert.equal(await page.evaluate(()=>document.activeElement.id),"guest-rsvp-section");
   await page.locator('.guest-rsvp-options label').first().click();
@@ -147,7 +181,23 @@ try{
   assert.ok(await button.isEnabled());
   assert.match(await page.locator("#guest-details-rsvp-status").textContent(),/2 of 3 attending/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Guest guide overflow at "+width);
-  console.log("PASS readable guest guide and RSVP",width);
+  await page.locator("#booklet-contents summary").click();
+  await page.locator('#guest-guide-nav [data-guide-section="book-closing"]').click();
+  assert.equal(await page.locator("#booklet-page-number").textContent(),"8 / 8");
+  assert.ok(await page.locator("#booklet-next").isDisabled());
+  assert.equal(await page.locator("#guest-details-camera-link").getAttribute("href"),"./index.html?camera=1#camera/ABCDEFGH");
+  assert.ok(await page.getByRole("link",{name:"Visit wedding website"}).isVisible());
+  await page.locator('#book-closing [data-guide-section="guest-rsvp-section"]').click();
+  assert.equal(await page.locator("#guest-details-seat-select").inputValue(),"2");
+  if(width===390){
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.locator("#booklet-next").click();
+    await page.waitForSelector(".booklet-turn-leaf",{state:"attached",timeout:1500});
+    assert.equal(await page.locator(".booklet-turn-leaf").getAttribute("aria-hidden"),"true");
+    await page.waitForSelector(".booklet-turn-leaf",{state:"detached"});
+  }
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Booklet overflow at "+width);
+  console.log("PASS responsive invitation booklet and RSVP",width);
   await page.close();
  }
  // Exercise actual media rendering and editor against synthetic local records.
@@ -205,7 +255,7 @@ try{
   const context=await browser.newContext({viewport:{width:390,height:700},userAgent:fixture.ua});
   const page=await context.newPage();
   await page.route("**/*",route=>route.request().resourceType()==="script"||!route.request().url().startsWith("http://127.0.0.1:")?route.abort():route.continue());
-  await page.goto(url+"#camera/"+fakeCode);
+  await page.goto(url+"?camera=1#camera/"+fakeCode);
   const initial=await page.evaluate(({code,fakeCode})=>{
    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-camera");
    const guest=new Function("guestAccessConfig","getGuestClient","callGuestFunction",code+"\nauthApi={setPersistence:async()=>{},browserLocalPersistence:{}};return {absorbInvitationUrl,verifyCode,enterCameraMode,restoreOnThisDevice,browserHandoffRequired};");
@@ -236,10 +286,10 @@ try{
    assert.equal(new URL(page.url()).hash,"#camera/"+fakeCode);
    await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("blocked")}}}));
    await page.locator("#camera-browser-copy").click();
-   assert.equal(await page.locator("#camera-browser-link").inputValue(),url+"#camera/"+fakeCode);
+   assert.equal(await page.locator("#camera-browser-link").inputValue(),url+"?camera=1#camera/"+fakeCode);
    await page.evaluate(()=>{window.__copied="";Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.__copied=text;}}});});
    await page.locator("#camera-browser-copy").click();
-   assert.equal(await page.evaluate(()=>window.__copied),url+"#camera/"+fakeCode);
+   assert.equal(await page.evaluate(()=>window.__copied),url+"?camera=1#camera/"+fakeCode);
    assert.match(await page.locator("#camera-browser-status").textContent(),/Link copied/);
    await page.locator("#camera-browser-close").click();
    assert.equal(await dialog.isVisible(),false);

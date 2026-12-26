@@ -4,37 +4,56 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="theme-color" content="#f7f2e8" />
-  <title>Guest Details · Angela & Joseph</title>
-  <link rel="stylesheet" href="./assets/guest-details.css?v=20261227-guide2" />
+  <title>Wedding invitation · Angela & Joseph</title>
+  <link rel="stylesheet" href="./assets/guest-details.css?v=20261227-booklet1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-visual1" />
   <link rel="stylesheet" href="./assets/guest-experience.css?v=20261227-guide2" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
 </head>
-<body>
-  <main class="guest-details-shell">
-    <header class="guest-details-hero">
-      <a class="guest-details-brand" href="./index.html#home" aria-label="Angela and Joseph wedding home">
-        <span>A <em>&amp;</em> J</span>
-        <small>THE WEDDING JOURNAL</small>
-      </a>
-      <figure class="wedding-details-portrait"><img src="./assets/photos/guest-details.webp" data-media-slot="guideCover" alt="Angela and Joseph smiling at each other" width="1400" height="933" decoding="async" /></figure>
-      <span class="guest-details-kicker">PRIVATE GUEST GUIDE</span>
-      <h1>Wedding details <em>&amp; RSVP</em></h1>
-      <p id="guest-details-party">Verifying your invitation…</p>
-      <p class="guest-details-status" id="guest-details-status" role="status" aria-live="polite">Checking your invitation…</p>
-      <nav class="guest-guide-nav" id="guest-guide-nav" aria-label="On this page" hidden>
-        <button type="button" data-guide-section="guest-rsvp-section" class="guest-guide-nav-primary">RSVP</button>
-        <button type="button" data-guide-section="guest-essentials-section">Wedding details</button>
-        <button type="button" data-guide-section="guest-guide-section">What to wear &amp; bring</button>
-      </nav>
+<body class="invitation-booklet">
+  <main class="booklet-shell">
+    <header class="booklet-top">
+      <span class="booklet-brand">A <em>&amp;</em> J</span>
+      <p id="guest-details-status" role="status" aria-live="polite">Checking your invitation…</p>
+      <details class="booklet-contents" id="booklet-contents" hidden>
+        <summary>Contents</summary>
+        <nav id="guest-guide-nav" aria-label="Invitation pages" hidden>
+          <button type="button" data-guide-section="book-cover">01 · Cover</button>
+          <button type="button" data-guide-section="book-welcome">02 · You're invited</button>
+          <button type="button" data-guide-section="guest-essentials-section">03 · The celebration</button>
+          <button type="button" data-guide-section="guest-guide-section">04 · Attire guide</button>
+          <button type="button" data-guide-section="book-timeline">05 · Wedding timeline</button>
+          <button type="button" data-guide-section="book-details">06 · The finer details</button>
+          <button type="button" data-guide-section="guest-rsvp-section">07 · RSVP</button>
+          <button type="button" data-guide-section="book-closing">08 · With love</button>
+        </nav>
+      </details>
     </header>
-
-    <section class="guest-details-section" id="guest-essentials-section" aria-labelledby="guest-details-summary-title" tabindex="-1">
-      <div class="guest-details-section-head">
-        <span>01</span>
-        <div><small>THE ESSENTIALS</small><h2 id="guest-details-summary-title">Wedding details</h2></div>
-      </div>
+    <div class="booklet-stage" id="booklet-stage" aria-label="Wedding invitation booklet">
+      <div class="booklet-spread" id="booklet-spread">
+        <section class="booklet-page booklet-cover" id="book-cover" data-book-page aria-label="Page 1: Cover" tabindex="-1">
+          <span class="booklet-kicker">TOGETHER WITH OUR FAMILIES</span>
+          <div class="booklet-monogram" aria-hidden="true">A <i>&amp;</i> J</div>
+          <p class="booklet-kicker">THE WEDDING OF</p>
+          <h1>Angela <em>&amp;</em> Joseph</h1>
+          <p class="booklet-date" id="booklet-cover-date">Date to be confirmed</p>
+          <p class="booklet-script">A day to remember, together.</p>
+          <button class="booklet-primary" id="booklet-open" type="button" hidden>Open invitation <span aria-hidden="true">→</span></button>
+          <span class="booklet-folio">01</span>
+        </section>
+        <section class="booklet-page" id="book-welcome" data-book-page aria-label="Page 2: You're invited" tabindex="-1" hidden>
+          <span class="booklet-kicker">YOU'RE INVITED</span>
+          <h2>With joyful hearts</h2>
+          <figure class="wedding-invitation-portrait booklet-photo"><img data-book-src="./assets/photos/invitation-cover.webp" data-media-slot="invitationCover" alt="Angela and Joseph together" width="1200" height="1800" decoding="async" /></figure>
+          <p class="booklet-guest-name" id="guest-details-party">Welcome, dear guest</p>
+          <p>We would love for you to join us as we celebrate our wedding and the beginning of our life together.</p>
+          <p class="booklet-reserved">We have reserved <strong id="booklet-reserved-seats">—</strong> for you.</p>
+          <span class="booklet-folio">02</span>
+        </section>
+        <section class="booklet-page" id="guest-essentials-section" data-book-page aria-label="Page 3: The celebration" tabindex="-1" hidden>
+          <span class="booklet-kicker">OUR SPECIAL DAY</span><h2>The celebration</h2>
+          <figure class="wedding-details-portrait booklet-photo-wide"><img data-book-src="./assets/photos/guest-details.webp" data-media-slot="guideCover" alt="Angela and Joseph smiling at each other" width="1400" height="933" decoding="async" /></figure>
       <div class="guest-details-summary">
         <article><span>Date</span><strong id="details-date">Date to be confirmed</strong></article>
         <article><span>Ceremony</span><strong id="details-ceremony">Ceremony to be confirmed</strong></article>
@@ -43,14 +62,43 @@
         <article><span>RSVP deadline</span><strong id="details-rsvp-deadline">To be confirmed</strong></article>
         <article><span>Reserved seats</span><strong id="details-seats">—</strong></article>
       </div>
-    </section>
 
-    <section class="guest-details-section" id="guest-rsvp-section" aria-labelledby="guest-rsvp-title" tabindex="-1">
-      <div class="guest-details-section-head">
-        <span>02</span>
-        <div><small>ATTENDANCE</small><h2 id="guest-rsvp-title">Will you be joining us?</h2></div>
-      </div>
+          <a class="booklet-secondary" id="booklet-directions" target="_blank" rel="noopener noreferrer" hidden>Get directions ↗</a>
+          <span class="booklet-folio">03</span>
+        </section>
+        <section class="booklet-page" id="guest-guide-section" data-book-page aria-label="Page 4: Attire guide" tabindex="-1" hidden>
+          <span class="booklet-kicker">THE FINER DETAILS</span><h2>Attire guide</h2>
+          <p id="booklet-attire">Dress code to be confirmed.</p>
+          <p id="booklet-what-to-wear" hidden></p>
+      <section id="guest-visual-guide" class="guest-visual-guide" hidden aria-label="Attire inspiration and color palette">
+        <div class="guest-visual-heading"><small>WHAT TO WEAR</small><h3>Dress for the celebration</h3><p>Use these references alongside the dress code below.</p></div>
+        <div class="guest-attire-grid">
+          <figure data-optional-media hidden><img data-media-slot="attire1" alt="Attire reference one" loading="lazy" decoding="async" /><figcaption data-media-caption="attire1" hidden></figcaption></figure>
+          <figure data-optional-media hidden><img data-media-slot="attire2" alt="Attire reference two" loading="lazy" decoding="async" /><figcaption data-media-caption="attire2" hidden></figcaption></figure>
+        </div>
+        <div class="guest-palette" data-optional-media hidden><h4>Our wedding colors</h4><div class="wedding-palette-grid" data-media-slot="palette"></div><p data-media-caption="palette" hidden></p></div>
+      </section>
 
+          <span class="booklet-folio">04</span>
+        </section>
+        <section class="booklet-page" id="book-timeline" data-book-page aria-label="Page 5: Wedding timeline" tabindex="-1" hidden>
+          <span class="booklet-kicker">A DAY TO REMEMBER</span><h2>Wedding timeline</h2>
+          <div class="booklet-timeline">
+            <article><span aria-hidden="true">✿</span><div><h3>Arrival</h3><p id="booklet-arrival">Arrival details to be confirmed.</p></div></article>
+            <article><span aria-hidden="true">♡</span><div><h3>Celebration</h3><p id="booklet-ceremony">Ceremony details to be confirmed.</p></div></article>
+          </div>
+          <p class="booklet-note">More timings will be shared once finalized.</p>
+          <span class="booklet-folio">05</span>
+        </section>
+        <section class="booklet-page" id="book-details" data-book-page aria-label="Page 6: The finer details" tabindex="-1" hidden>
+          <span class="booklet-kicker">BEFORE YOU GO</span><h2>The finer details</h2>
+          <div class="booklet-notes"><article><h3>Reserved seats</h3><p>Please respect the number of seats reserved for your invitation. Contact us if you have any questions.</p></article><article><h3>A little privacy</h3><p>Your invitation link is personal. Please keep it private.</p></article></div>
+          <div class="guest-guide-grid" id="guest-guide-grid"></div>
+          <p class="guest-guide-empty" id="guest-guide-empty">More guest instructions will appear here once finalized.</p>
+          <span class="booklet-folio">06</span>
+        </section>
+        <section class="booklet-page" id="guest-rsvp-section" data-book-page aria-label="Page 7: RSVP" tabindex="-1" hidden>
+          <span class="booklet-kicker">THE FAVOR OF YOUR REPLY</span><h2>Will you be joining us?</h2>
       <p id="guest-current-attendance" role="status" hidden></p>
       <p id="guest-rsvp-deadline-notice" role="status" hidden></p>
       <div class="guest-confirmation-choice" id="guest-messenger-confirmation" hidden>
@@ -72,33 +120,33 @@
         <button type="submit">Save RSVP</button>
         <p id="guest-details-rsvp-status" role="status" aria-live="polite"></p>
       </form>
-    </section>
 
-    <section class="guest-details-section" id="guest-guide-section" aria-labelledby="guest-guide-title" tabindex="-1">
-      <div class="guest-details-section-head">
-        <span>03</span>
-        <div><small>BEFORE YOU GO</small><h2 id="guest-guide-title">Guest guide</h2></div>
+          <span class="booklet-folio">07</span>
+        </section>
+        <section class="booklet-page booklet-closing" id="book-closing" data-book-page aria-label="Page 8: With love" tabindex="-1" hidden>
+          <span class="booklet-kicker">WITH LOVE</span>
+          <h2>Angela <em>&amp;</em> Joseph</h2>
+          <p>Thank you for being part of this special chapter in our lives. We look forward to celebrating with you.</p>
+          <div class="booklet-destinations">
+            <button class="booklet-primary" type="button" data-guide-section="guest-rsvp-section">Confirm attendance</button>
+            <a class="booklet-secondary" id="guest-details-camera-link" hidden href="./index.html#camera">Open wedding camera →</a>
+            <a class="booklet-secondary" href="./index.html#home">Visit wedding website →</a>
+            <a class="booklet-secondary" id="booklet-closing-directions" target="_blank" rel="noopener noreferrer" hidden>Get directions ↗</a>
+            <button class="booklet-secondary" type="button" data-guide-section="book-cover">Read invitation again</button>
+          </div>
+          <span class="booklet-folio">08</span>
+        </section>
       </div>
-      <section id="guest-visual-guide" class="guest-visual-guide" hidden aria-label="Attire inspiration and color palette">
-        <div class="guest-visual-heading"><small>WHAT TO WEAR</small><h3>Dress for the celebration</h3><p>Use these references alongside the dress code below.</p></div>
-        <div class="guest-attire-grid">
-          <figure data-optional-media hidden><img data-media-slot="attire1" alt="Attire reference one" loading="lazy" decoding="async" /><figcaption data-media-caption="attire1" hidden></figcaption></figure>
-          <figure data-optional-media hidden><img data-media-slot="attire2" alt="Attire reference two" loading="lazy" decoding="async" /><figcaption data-media-caption="attire2" hidden></figcaption></figure>
-        </div>
-        <div class="guest-palette" data-optional-media hidden><h4>Our wedding colors</h4><div class="wedding-palette-grid" data-media-slot="palette"></div><p data-media-caption="palette" hidden></p></div>
-      </section>
-      <div class="guest-guide-grid" id="guest-guide-grid"></div>
-      <p class="guest-guide-empty" id="guest-guide-empty">More guest instructions will appear here once they are finalized.</p>
-    </section>
-
-    <section class="guest-details-next">
-      <span>WHEN THE MOMENT ARRIVES</span>
-      <h2>Capture our <em>wedding memories.</em></h2>
-      <p>Use your invitation to take photos on the wedding day. Keep the camera page open until your photos are saved.</p>
-      <a class="guest-camera-link" id="guest-details-camera-link" hidden href="./index.html#camera">Open wedding camera →</a>
-    </section>
+      <button type="button" class="booklet-side booklet-side-prev" id="booklet-side-prev" aria-label="Previous page" hidden>‹</button>
+      <button type="button" class="booklet-side booklet-side-next" id="booklet-side-next" aria-label="Next page" hidden>›</button>
+    </div>
+    <nav class="booklet-navigation" id="booklet-navigation" aria-label="Turn invitation pages" hidden>
+      <button type="button" id="booklet-prev">← Previous</button>
+      <span id="booklet-page-number" role="status" aria-live="polite">1 / 8</span>
+      <button type="button" id="booklet-next">Next →</button>
+    </nav>
+    <p class="booklet-footnote">Made with love · A &amp; J</p>
   </main>
-
-  <script type="module" src="./assets/guest-details.js?v=20261227-guide2"></script>
+  <script type="module" src="./assets/guest-details.js?v=20261227-booklet1"></script>
 </body>
 </html>
