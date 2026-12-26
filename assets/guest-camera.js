@@ -27,6 +27,7 @@ const landingDateNote=document.getElementById("guest-invitation-date-note");
 const landingStatus=document.getElementById("guest-invitation-status");
 const landingDetailsLink=document.getElementById("guest-invitation-details-link");
 const landingSeatSummary=document.getElementById("guest-invitation-seat-summary");
+const welcomeRsvp=document.getElementById("guest-welcome-rsvp");
 const landingDetailsToggle=document.getElementById("guest-invitation-details-toggle");
 const landingDetails=document.getElementById("guest-invitation-details");
 const landingDetailDate=document.getElementById("guest-detail-date");
@@ -608,13 +609,13 @@ function showInvitationLanding(code) {
   if (!CODE_PATTERN.test(code) || !invitationLanding) return;
   pendingLinkCode=code;
   input.value=formatted(code);
-  if(landingContinue && browserHandoffRequired)landingContinue.textContent="Open wedding camera";
   landingCode.textContent=formatted(code);
   if(landingDetailsLink){landingDetailsLink.href="./guest-details.html#"+code;landingDetailsLink.hidden=true;}
   if(landingContinue)landingContinue.disabled=true;
-  if(landingSeatSummary)landingSeatSummary.textContent="Checking reserved seats…";
+  if(landingSeatSummary)landingSeatSummary.textContent="Checking your reserved seats…";
+  if(welcomeRsvp){welcomeRsvp.hidden=true;welcomeRsvp.textContent="";}
   const recipient=document.getElementById("guest-invitation-recipient");
-  if(recipient)recipient.textContent="For our invited guests";
+  if(recipient)recipient.textContent="Welcome, dear guest";
   updateLandingDate();
   landingMode.textContent="YOU'RE INVITED";
   landingStatus.textContent="Checking your invitation…";
@@ -632,17 +633,25 @@ function showInvitationLanding(code) {
       if(pendingLinkCode!==code)return;
       const recipient=document.getElementById("guest-invitation-recipient");
       if(recipient && response.data?.partyLabel)
-        recipient.textContent="For: "+response.data.partyLabel;
+        recipient.textContent="For "+response.data.partyLabel;
       const seats=Number(response.data?.invitedSeats||1);
       if(landingSeatSummary)landingSeatSummary.textContent=
-        seats+" reserved seat"+(seats===1?"":"s")+" for this invitation.";
+        seats+" reserved seat"+(seats===1?"":"s");
+      if(welcomeRsvp){
+        const rsvp=response.data?.rsvp;
+        const confirmed=Number(response.data?.confirmedSeats||0);
+        welcomeRsvp.textContent=rsvp==="Yes"?"RSVP: "+confirmed+" attending":
+          rsvp==="No"?"RSVP: Unable to attend":rsvp==="Maybe"?"RSVP: Maybe":"RSVP: Awaiting your reply";
+        welcomeRsvp.hidden=false;
+      }
       if(landingDetailsLink)landingDetailsLink.hidden=false;
       if(landingContinue)landingContinue.disabled=false;
-      landingStatus.textContent="Choose Wedding details & RSVP or open the wedding camera.";
+      landingStatus.textContent="";
     })
     .catch(error=>{
       if(pendingLinkCode===code){
         if(landingContinue)landingContinue.disabled=false;
+        if(landingSeatSummary)landingSeatSummary.textContent="Reserved seats unavailable";
         landingStatus.textContent="We couldn't load your invitation. Reopen your link or try again.";
       }
       console.warn("Could not load invitation details:",error?.code||error);
@@ -899,11 +908,8 @@ async function initializeGuestCameraAccess() {
     return;
   }
 
-  if (pendingLinkCode) {
-    landingStatus.textContent=browserHandoffRequired
-      ?"You can RSVP here. Use Chrome or Safari for the camera."
-      :"Your invitation is ready. Choose what you'd like to do.";
-  }
+  // The landing lookup controls the status text; do not overwrite a
+  // successful lookup or an error with a second loading message.
 }
 
 leaveCameraMode();

@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
   <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-nav2" />
-  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261226-simple1" />
-  <script src="./assets/app.js?v=20261225-visual1-simple1" defer></script>
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261226-landing2" />
+  <script src="./assets/app.js?v=20261225-visual1-landing2" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -234,29 +234,43 @@
     <section class="view" id="view-camera" aria-labelledby="camera-heading" hidden>
       <div class="camera-gate-wrap" id="camera-gate-wrap">
         <section class="guest-invitation-landing" id="guest-invitation-landing" hidden aria-labelledby="guest-invitation-title">
-          <div class="guest-invite-card">
-            <span class="guest-invite-crest" aria-hidden="true">A <em>&amp;</em> J</span>
-            <span class="guest-invite-eyebrow" id="guest-invitation-mode">YOU'RE INVITED</span>
-            <figure class="wedding-invitation-portrait"><img src="./assets/photos/invitation-cover.webp" data-media-slot="invitationCover" alt="Angela holding white flowers as Joseph leans toward her" width="1200" height="1800" loading="lazy" decoding="async" /></figure>
-            <h2 id="guest-invitation-title">A day to remember,<br /><em>together.</em></h2>
-            <p class="guest-invite-couple">Angela &amp; Joseph</p>
-            <div class="guest-invite-rule" aria-hidden="true"></div>
-            <p class="guest-invite-date" id="guest-invitation-date">Date to be confirmed</p>
-            <p class="guest-invite-small" id="guest-invitation-date-note">Ceremony to be confirmed</p>
-            <p class="guest-invite-venue" id="guest-invitation-venue">Venue to be confirmed</p>
-            <p class="guest-invite-recipient" id="guest-invitation-recipient">To our invited guests</p>
-            <p class="guest-invite-message" id="guest-invitation-message">We would love to celebrate with you. See the wedding details and let us know if you can come.</p>
-            <p class="guest-invite-seat-summary" id="guest-invitation-seat-summary">Reserved seats will appear here.</p>
-            <p class="guest-invite-small" id="guest-invitation-rsvp-deadline" hidden></p>
-            <a class="button outlined guest-invite-details-link" id="guest-invitation-details-link" hidden>Wedding details &amp; RSVP</a>
-            <details class="guest-invite-pass"><summary>Your camera code</summary>
-              <span>YOUR PRIVATE CAMERA PASS</span>
-              <strong id="guest-invitation-code">••••-••••</strong>
-              <small>Keep this code private.</small>
-            </details>
-            <button type="button" class="button primary guest-invite-continue" id="guest-invitation-continue" disabled>Open wedding camera</button>
-            <button type="button" class="guest-invite-enter-manually" id="guest-invitation-enter-code">Use another code</button>
-            <p id="guest-invitation-status" role="status" aria-live="polite"></p>
+          <div class="guest-invite-card guest-welcome-card">
+            <div class="guest-welcome-hero">
+              <figure class="wedding-invitation-portrait"><img src="./assets/photos/invitation-cover.webp" data-media-slot="invitationCover" alt="Angela holding white flowers as Joseph leans toward her" width="1200" height="1800" loading="eager" decoding="async" /></figure>
+              <div class="guest-welcome-heading">
+                <span class="guest-invite-crest" aria-hidden="true">A <em>&amp;</em> J</span>
+                <span class="guest-invite-eyebrow" id="guest-invitation-mode">YOU'RE INVITED</span>
+                <h2 id="guest-invitation-title">Angela <em>&amp;</em> Joseph</h2>
+                <p class="guest-welcome-subtitle">A day to remember, together.</p>
+              </div>
+            </div>
+            <div class="guest-welcome-main">
+              <p class="guest-invite-recipient" id="guest-invitation-recipient">Welcome, dear guest</p>
+              <p class="guest-invite-message" id="guest-invitation-message">We would love to celebrate with you.</p>
+              <div class="guest-welcome-facts" aria-label="Wedding at a glance">
+                <div><span>WHEN</span><strong id="guest-invitation-date" class="guest-invite-date">Date to be confirmed</strong><small id="guest-invitation-date-note" class="guest-invite-small">Ceremony to be confirmed</small></div>
+                <div><span>WHERE</span><strong id="guest-invitation-venue" class="guest-invite-venue">Venue to be confirmed</strong></div>
+              </div>
+              <div class="guest-welcome-reservation">
+                <p class="guest-invite-seat-summary" id="guest-invitation-seat-summary">Checking your reserved seats…</p>
+                <p class="guest-welcome-rsvp" id="guest-welcome-rsvp" hidden></p>
+                <p class="guest-invite-small" id="guest-invitation-rsvp-deadline" hidden></p>
+              </div>
+              <div class="guest-welcome-actions">
+                <a class="button primary guest-invite-details-link" id="guest-invitation-details-link" hidden>Wedding details &amp; RSVP <span aria-hidden="true">→</span></a>
+                <button type="button" class="button outlined dark guest-invite-continue" id="guest-invitation-continue" disabled>Open wedding camera <span aria-hidden="true">→</span></button>
+                <p class="guest-welcome-camera-note">Take photos and share wedding-day memories with us.</p>
+              </div>
+              <p id="guest-invitation-status" role="status" aria-live="polite"></p>
+              <div class="guest-welcome-secondary">
+                <details class="guest-invite-pass"><summary>Your camera code</summary>
+                  <span>YOUR PRIVATE CAMERA PASS</span>
+                  <strong id="guest-invitation-code">••••-••••</strong>
+                  <small>Keep this code private.</small>
+                </details>
+                <button type="button" class="guest-invite-enter-manually" id="guest-invitation-enter-code">Use another code</button>
+              </div>
+            </div>
           </div>
         </section>
         <div class="section-heading camera-gate-heading">
