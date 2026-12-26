@@ -3,7 +3,9 @@ import { runInNewContext, Script } from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const app=readFileSync(new URL("../assets/app.js",import.meta.url),"utf8");
+const shell=readFileSync(new URL("../assets/app.js",import.meta.url),"utf8");
+const controls=readFileSync(new URL("../assets/camera-controls.js",import.meta.url),"utf8").replace(/export \{resetCamera\};/,"");
+const app=shell+"\n"+controls;
 const css=readFileSync(new URL("../assets/styles.css",import.meta.url),"utf8");
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 
@@ -14,7 +16,8 @@ function extracted(name,next) {
 }
 
 test("optimized JavaScript parses and CSS blocks remain balanced",()=>{
-  assert.doesNotThrow(()=>new Script(app));
+  assert.doesNotThrow(()=>new Script(shell));
+  assert.doesNotThrow(()=>new Script(controls));
   assert.equal((css.match(/{/g)||[]).length,(css.match(/}/g)||[]).length);
   const version=app.match(/const BUILD = "([^"]+)"/)?.[1];
   assert.ok(version);
@@ -106,4 +109,13 @@ test("private invitation and planner entry defer unrelated image downloads",()=>
  assert.match(app,/if\(view==="home"\)initializeHomeExperience\(\)/);
  assert.match(app,/if\(activeView!==view\)return/);
  assert.match(app,/if\(mapFrame&&document.body.dataset.activeView==="home"\)/);
+});
+
+test("camera controls load only on the camera route, before guest access",()=>{
+ assert.doesNotMatch(shell,/const CAMERA_FILTERS|async function capturePhoto/);
+ assert.match(shell,/if\(view==="camera"\)await ensureCameraControls\(\)/);
+ assert.ok(shell.indexOf('await ensureCameraControls()')<shell.indexOf('return import(featureUrl(file))'));
+ assert.match(controls,/updateWatermarkDate\(window.WEDDING_PUBLIC_DETAILS\?\.date\)/);
+ assert.match(shell,/cameraControls\?\.resetCamera\(\)/);
+ assert.ok(shell.length<40000);
 });

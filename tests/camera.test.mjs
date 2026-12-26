@@ -3,7 +3,7 @@ import { Script, runInNewContext } from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const app = readFileSync(new URL("../assets/app.js", import.meta.url), "utf8");
+const app = readFileSync(new URL("../assets/camera-controls.js", import.meta.url), "utf8").replace(/export \{resetCamera\};/,"");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../assets/styles.css", import.meta.url), "utf8");
 const portraitStyles = readFileSync(new URL("../assets/camera-portrait.css", import.meta.url), "utf8");

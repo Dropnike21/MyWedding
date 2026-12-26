@@ -3,7 +3,7 @@ import {Script,runInNewContext} from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
 const src=readFileSync(new URL("../assets/guest-camera.js",import.meta.url),"utf8");
-const app=readFileSync(new URL("../assets/app.js",import.meta.url),"utf8");
+const app=readFileSync(new URL("../assets/camera-controls.js",import.meta.url),"utf8");
 const authCode=src.slice(src.indexOf("async function callUploadFunction("),src.indexOf("function photoFailureMessage("));
 function fixture({missing=false,failOnce=false,changeUid=false}={}){
   const tokens=[],calls=[];

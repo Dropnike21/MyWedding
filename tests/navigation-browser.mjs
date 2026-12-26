@@ -76,13 +76,13 @@ try{
  for(const fixture of [{hash:"#camera/ABCDEFGH",view:"camera",expected:"invitation-cover.webp"},{hash:"#planner",view:"planner",expected:null},{hash:"#home",view:"home",expected:"hero-desktop.webp"}]){
   const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
   const page=await context.newPage();
-  const images=[];
-  page.on("request",req=>{if(req.url().includes("/assets/photos/"))images.push(req.url().split("/").pop());});
+  const images=[],scripts=[];
+  page.on("request",req=>{if(req.url().includes("/assets/photos/"))images.push(req.url().split("/").pop());if(req.resourceType()==="script")scripts.push(new URL(req.url()).pathname);});
   await page.route("**/*",route=>{
     const request=route.request();
     const uri=new URL(request.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(request.resourceType()==="script"&&uri.pathname!=="/assets/app.js"){
+    if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js"].includes(uri.pathname)){
       return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=["heroDesktop","heroMobile","invitationCover"];export function startMedia(){};export function start(){}'});
     }
     return route.continue();
@@ -91,7 +91,13 @@ try{
   await page.waitForFunction(view=>document.body.dataset.activeView===view,fixture.view);
   if(fixture.expected)await page.waitForFunction(name=>[...document.images].some(img=>img.currentSrc.endsWith(name)&&img.complete&&img.naturalWidth>0),fixture.expected);
   await page.waitForTimeout(250);
-  if(fixture.view==="camera")assert.deepEqual([...new Set(images)],["invitation-cover.webp"],"Invitation must not fetch home photos");
+  if(fixture.view==="camera"){
+    assert.deepEqual([...new Set(images)],["invitation-cover.webp"],"Invitation must not fetch home photos");
+    await page.waitForFunction(()=>document.querySelector("#camera-effects-grid").children.length>0);
+    await page.waitForFunction(()=>performance.getEntriesByType("resource").some(x=>x.name.includes("guest-camera.js")));
+    assert.ok(scripts.includes("/assets/camera-controls.js"));
+    assert.ok(scripts.indexOf("/assets/camera-controls.js")<scripts.indexOf("/assets/guest-camera.js"));
+  }else assert.ok(!scripts.includes("/assets/camera-controls.js"),"Noncamera route loaded capture controls");
   if(fixture.view==="planner")assert.equal(images.length,0,"Studio must not download guest-facing photos on entry");
   if(fixture.view==="home"){assert.ok(images.includes("hero-desktop.webp"));assert.ok(!images.includes("invitation-cover.webp"));}
   console.log("PASS resource budget",fixture.view,JSON.stringify([...new Set(images)]));
