@@ -26,6 +26,18 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/navigation-browser.mjs
+      - uses: actions/checkout@v4
+        with:
+          ref: '1fb7d236da778f77364dc669f15ada7d6eba20ed'
+          path: benchmark-baseline
+          persist-credentials: false
+      - run: node tests/performance-benchmark.mjs
+        env:
+          BASELINE_DIR: benchmark-baseline
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website-performance
+          path: benchmark-results.json
   firestore-media-rules:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
