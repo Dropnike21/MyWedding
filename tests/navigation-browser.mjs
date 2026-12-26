@@ -103,6 +103,47 @@ try{
   }
   await context.close();
  }
+ // Verify the guest guide with a synthetic invitation and server response.
+ const guideCode=(await readFile(resolve(root,"assets/guest-details.js"),"utf8")).replace(/^import .*$/gm,"").replace("let authApi=null;","let authApi={setPersistence:async()=>{},browserLocalPersistence:{},signInAnonymously:async()=>{}};");
+ for(const width of [320,390,768]){
+  const page=await browser.newPage({viewport:{width,height:720},reducedMotion:"reduce"});
+  await page.route("**/*",route=>route.request().resourceType()==="script"||!route.request().url().startsWith("http://127.0.0.1:")?route.abort():route.continue());
+  await page.goto(url.replace("index.html","guest-details.html")+"#ABCDEFGH");
+  await page.evaluate(code=>{
+   window.__guideWrites=[];
+   let finish;
+   window.__finishRsvp=()=>finish({data:{rsvp:"Yes",confirmedSeats:2}});
+   const calls=name=>async payload=>{
+    if(name==="getInvitationDetails")return {data:{partyLabel:"Sample Guest",invitedSeats:3,rsvp:"Pending",confirmedSeats:0}};
+    if(name==="respondToInvitation"){window.__guideWrites.push(payload);return new Promise(resolve=>{finish=resolve;});}
+    return {data:{}};
+   };
+   new Function("guestAccessConfig","getGuestClient","callGuestFunction","startPublicWedding","startMedia","GUIDE_SLOTS",code)({callableName:"redeemInvitation"},()=>({auth:{currentUser:{uid:"synthetic",isAnonymous:true}}}),calls,async()=>{},()=>{},[]);
+  },guideCode);
+  await page.waitForFunction(()=>!document.querySelector("#guest-guide-nav").hidden);
+  assert.ok(await page.locator("#guest-details-rsvp-form").isVisible());
+  assert.ok((await page.locator("#guest-rsvp-section").boundingBox()).y<(await page.locator("#guest-guide-section").boundingBox()).y);
+  await page.locator('[data-guide-section="guest-rsvp-section"]').click();
+  assert.equal(new URL(page.url()).hash,"#ABCDEFGH");
+  assert.equal(await page.evaluate(()=>document.activeElement.id),"guest-rsvp-section");
+  await page.locator('.guest-rsvp-options label').first().click();
+  await page.locator("#guest-details-seat-select").selectOption("2");
+  const button=page.locator('#guest-details-rsvp-form button[type="submit"]');
+  assert.ok((await button.boundingBox()).height>=44);
+  await button.click();
+  await page.waitForFunction(()=>window.__guideWrites.length===1);
+  assert.ok(await button.isDisabled());
+  assert.equal(await button.textContent(),"Saving RSVP…");
+  assert.ok(await page.locator("#guest-details-seat-select").isDisabled());
+  assert.deepEqual(await page.evaluate(()=>window.__guideWrites),[{rsvp:"Yes",attendingSeats:2}]);
+  await page.evaluate(()=>window.__finishRsvp());
+  await page.waitForFunction(()=>document.querySelector("#guest-details-rsvp-status").dataset.feedback==="saved");
+  assert.ok(await button.isEnabled());
+  assert.match(await page.locator("#guest-details-rsvp-status").textContent(),/2 of 3 attending/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Guest guide overflow at "+width);
+  console.log("PASS readable guest guide and RSVP",width);
+  await page.close();
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){

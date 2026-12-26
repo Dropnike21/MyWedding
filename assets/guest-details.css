@@ -24,3 +24,46 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:rad
 #guest-details-rsvp-status{min-height:18px;margin:9px 0 0;font-size:11px;color:#71594f}
 .guest-details-next{padding:48px clamp(24px,7vw,72px) 54px;text-align:center;background:var(--soft)}.guest-details-next h2{margin:9px 0 12px;font:normal 35px/1.1 Georgia,serif}.guest-details-next p{max-width:570px;margin:0 auto 18px;line-height:1.6;color:#626961;font-size:12px}.guest-camera-link{max-width:360px;margin:0 auto}
 @media(max-width:640px){.guest-details-shell{width:calc(100% - 14px);margin:7px auto 24px}.guest-details-hero{padding-top:38px}.guest-details-summary,.guest-guide-grid{grid-template-columns:1fr}.guest-details-section{padding:30px 18px}.guest-rsvp-options{gap:6px}.guest-details-next{padding:40px 20px}}
+
+/* Match the personalized invitation: larger readable copy, clear RSVP
+   choices and direct section navigation. Keep all original media slots. */
+.guest-details-shell{border-radius:18px;overflow:hidden;max-width:850px}
+.guest-details-hero{padding:30px clamp(20px,6vw,56px) 26px}
+.guest-details-brand{margin-bottom:18px;min-height:44px;justify-content:center}
+.guest-details-hero h1{font-size:clamp(31px,6vw,48px);line-height:1.12}
+.guest-details-hero>p{font-size:15px;line-height:1.55}
+.guest-details-hero .guest-details-status{font-size:13px}
+.guest-details-kicker,.guest-details-section-head small,.guest-rsvp-label{font-size:11px;letter-spacing:1.2px;color:#655e52}
+.guest-guide-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px auto 0;max-width:600px}
+.guest-guide-nav[hidden]{display:none!important}
+.guest-guide-nav button{min-width:0;min-height:48px;padding:10px 8px;border:1px solid #91a398;border-radius:9px;background:#fffdf8;color:#304b42;font:600 14px/1.35 system-ui,sans-serif;cursor:pointer;overflow-wrap:anywhere}
+.guest-guide-nav .guest-guide-nav-primary{background:#304b42;color:#fff;border-color:#304b42}
+.guest-details-section{scroll-margin-top:12px}
+.guest-details-section:focus{outline:0}
+.guest-details-section-head h2{font-size:clamp(24px,5vw,30px);line-height:1.2}
+.guest-details-summary span,.guest-guide-grid span{font-size:11px;color:#655e52;letter-spacing:.7px}
+.guest-details-summary strong{font-size:18px;overflow-wrap:anywhere}
+.guest-guide-grid p,.guest-guide-empty,.guest-confirmation-choice p,.guest-details-next p{font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.guest-confirmation-choice strong,.guest-rsvp-seats>span{font-size:15px;line-height:1.4}
+.guest-rsvp-options label{position:relative;min-width:0}
+.guest-rsvp-options span{padding:10px;min-height:52px;font-size:15px;line-height:1.3;text-align:center}
+.guest-rsvp-options input:focus-visible+span{outline:2px solid #436b58;outline-offset:3px}
+.guest-rsvp-options input:disabled+span{opacity:.7;cursor:wait}
+.guest-rsvp-form button,.guest-camera-link{font-size:16px;line-height:1.4;min-height:50px;padding:10px}
+#guest-current-attendance,#guest-rsvp-deadline-notice{font-size:14px;line-height:1.5;margin:0 0 12px;padding:10px 12px;border-radius:8px;background:#edf1e9;color:#304b42;overflow-wrap:anywhere}
+#guest-details-rsvp-status{font-size:14px;line-height:1.5;min-height:0}
+#guest-details-rsvp-status:empty{display:none}
+.guest-details-shell :is(button,a,input,select):focus-visible{outline:2px solid #436b58;outline-offset:3px}
+@media(max-width:640px){
+ .guest-details-hero{padding:22px 15px}
+ .guest-details-section{padding:25px 16px}
+ .guest-guide-nav{grid-template-columns:1fr 1fr}
+ .guest-guide-nav-primary{grid-column:1/-1}
+ .guest-details-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .guest-details-summary article{padding:12px}
+ .guest-rsvp-options{grid-template-columns:1fr}
+ .guest-rsvp-options span{text-align:left;justify-items:start}
+ .guest-rsvp-form,.guest-confirmation-choice{padding:14px}
+}
+@media(max-width:350px){.guest-details-summary{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.guest-details-shell *{transition:none!important;scroll-behavior:auto!important}}
