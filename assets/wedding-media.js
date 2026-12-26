@@ -113,7 +113,7 @@ function readMedia(db,slot){
 }
 export async function mountMediaEditor(container,slots=ALL_MEDIA_SLOTS){
  if(!container)return;
- const db=database();let currentSlot=slots[0],currentSource="",generation=0,busy=false,dirty=false,preparing=false;
+ const db=database();let currentSlot=slots[0],currentSource="",generation=0,busy=false,dirty=false,preparing=false,refreshing=false;
  const records=new Map(),cards=new Map(),errors=new Set();
  const grid=node("div","",{class:"media-manager-groups"});
  const overviewStatus=node("p","Checking current images…",{class:"media-overview-status",role:"status","aria-live":"polite"});
@@ -134,7 +134,7 @@ export async function mountMediaEditor(container,slots=ALL_MEDIA_SLOTS){
    const data=records.get(slot);
    card.button.classList.toggle("is-selected",slot===currentSlot);
    card.button.setAttribute("aria-pressed",String(slot===currentSlot));
-   card.button.disabled=busy||preparing||!data;
+   card.button.disabled=busy||preparing||refreshing||!data||errors.has(slot);
    card.button.classList.toggle("media-card-loading",!data&&!errors.has(slot));
    card.image.hidden=true;card.placeholder.hidden=true;card.colors.hidden=true;
    if(!data){card.placeholder.hidden=false;card.placeholder.textContent=errors.has(slot)?"Unavailable — refresh to retry":"Checking image…";}
@@ -144,7 +144,8 @@ export async function mountMediaEditor(container,slots=ALL_MEDIA_SLOTS){
     card.colors.hidden=!data.colors.length;card.placeholder.hidden=Boolean(data.colors.length);card.placeholder.textContent="No colors yet";
    }else if(data.src){if(card.image.getAttribute("src")!==data.src)card.image.src=data.src;card.image.hidden=false;}
    else{card.placeholder.hidden=false;card.placeholder.textContent="No image yet";}
-   const matches=reused(slot,data?.src);
+   if(data&&errors.has(slot)){card.placeholder.hidden=false;card.image.hidden=true;card.colors.hidden=true;card.placeholder.textContent="Could not confirm current image — refresh to retry";}
+   const matches=reused(slot,errors.has(slot)?"":data?.src);
    card.badge.hidden=!matches.length;card.badge.textContent=matches.length?"Also used in "+matches.join(", "):"";
    card.action.textContent=slot==="palette"?"Edit colors":data?.src?"Change image":"Add image";
   }
@@ -156,11 +157,11 @@ export async function mountMediaEditor(container,slots=ALL_MEDIA_SLOTS){
   libraryGrid.replaceChildren();
   for(const src of new Set([...ASSETS.map(assetPath),...[...records.values()].map(value=>value.src).filter(Boolean)])){
    const tile=node("button","",{type:"button",class:"media-library-tile","aria-label":"Select "+(src.startsWith("assets/")?src.split("/").pop().replace(".webp","").replaceAll("-"," "):"published photo")});
-   tile.disabled=busy||preparing;
+   tile.disabled=busy||preparing||refreshing;
    const image=node("img","",{src,alt:"",loading:"lazy",decoding:"async"});
    const used=[...records].filter(([,value])=>value.src===src).map(([key])=>MEDIA_SLOTS[key][0]);
    tile.append(image,node("small",used.length?"Used: "+used.join(", "):"Not used on website"));
-   tile.addEventListener("click",()=>{if(busy||preparing)return;currentSource=src;asset.value="keep";upload.value="";dirty=true;refreshPreview();status.textContent="Ready to publish.";});
+   tile.addEventListener("click",()=>{if(busy||preparing||refreshing)return;currentSource=src;asset.value="keep";upload.value="";dirty=true;refreshPreview();status.textContent="Ready to publish.";});
    libraryGrid.append(tile);
   }
  }
@@ -182,7 +183,7 @@ export async function mountMediaEditor(container,slots=ALL_MEDIA_SLOTS){
    info.append(node("strong",MEDIA_SLOTS[slot][0]),node("small",MEDIA_LOCATIONS[slot]),badge,action);
    button.append(visual,info);row.append(button);cards.set(slot,{button,image,placeholder,colors,badge,action});
    button.addEventListener("click",()=>{
-    if(busy||preparing)return;
+    if(busy||preparing||refreshing)return;
     if(slot!==currentSlot&&dirty&&!confirm("Discard unsaved image changes?"))return;
     if(slot!==currentSlot){picker.value=slot;load();}
     editor.scrollIntoView({block:"nearest",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
@@ -218,7 +219,7 @@ export async function mountMediaEditor(container,slots=ALL_MEDIA_SLOTS){
   editorTitle.textContent="Edit · "+MEDIA_SLOTS[currentSlot][0];editLocation.textContent=MEDIA_LOCATIONS[currentSlot];
   asset.value="keep";upload.value="";caption.value="";palette.value="";library.open=false;
   asset.disabled=true;upload.disabled=true;caption.disabled=true;palette.disabled=true;colorPicker.disabled=true;addColor.disabled=true;clearColors.disabled=true;const isPalette=currentSlot==="palette";assetField.hidden=isPalette;uploadField.hidden=isPalette;paletteField.hidden=!isPalette;colorTools.hidden=!isPalette;library.hidden=isPalette;captionField.hidden=isPalette;save.disabled=true;status.textContent="Loading visual…";refreshPreview();
-  try{const data=records.get(currentSlot)||await readMedia(db,currentSlot);if(token!==generation)return;records.set(currentSlot,data);currentSource=data.src;caption.value=data.caption;palette.value=data.colors.join(", ");status.textContent="Ready. Changes are published only when you click Publish visual.";save.disabled=false;asset.disabled=false;upload.disabled=false;caption.disabled=false;palette.disabled=false;colorPicker.disabled=false;addColor.disabled=false;clearColors.disabled=false;refreshPreview();}
+  try{const data=(!errors.has(currentSlot)&&records.get(currentSlot))||await readMedia(db,currentSlot);if(token!==generation)return;records.set(currentSlot,data);errors.delete(currentSlot);currentSource=data.src;caption.value=data.caption;palette.value=data.colors.join(", ");status.textContent="Ready. Changes are published only when you click Publish visual.";save.disabled=false;asset.disabled=false;upload.disabled=false;caption.disabled=false;palette.disabled=false;colorPicker.disabled=false;addColor.disabled=false;clearColors.disabled=false;refreshPreview();}
   catch(error){if(token!==generation)return;status.textContent="Visual editing is unavailable. The updated Firebase media rules may not be deployed.";save.disabled=true;}
  }
  picker.addEventListener("change",load);
@@ -228,7 +229,7 @@ export async function mountMediaEditor(container,slots=ALL_MEDIA_SLOTS){
  addColor.addEventListener("click",()=>{try{const colors=paletteColors(palette.value);const color=colorPicker.value.toUpperCase();if(colors.includes(color))return;if(colors.length===8)throw Error("Maximum of eight colors.");palette.value=[...colors,color].join(", ");dirty=true;refreshPreview();}catch(error){status.textContent=error.message;}});
  clearColors.addEventListener("click",()=>{palette.value="";dirty=true;refreshPreview();});
  upload.addEventListener("change",async()=>{const file=upload.files?.[0];if(!file)return;const token=++generation;preparing=true;save.disabled=true;asset.disabled=true;refresh.disabled=true;updateGrid();updateLibrary();status.textContent="Preparing image…";try{const src=await compressImage(file);if(token!==generation)return;currentSource=src;asset.value="keep";dirty=true;refreshPreview();status.textContent="Image ready to publish.";}catch(error){if(token===generation)status.textContent=error.message||"Could not read image.";}finally{if(token===generation){preparing=false;save.disabled=false;asset.disabled=false;refresh.disabled=false;updateGrid();updateLibrary();}}});
- save.addEventListener("click",async()=>{if(busy||preparing)return;busy=true;refresh.disabled=true;save.disabled=true;save.textContent="Publishing…";updateGrid();updateLibrary();colorPicker.disabled=true;addColor.disabled=true;clearColors.disabled=true;picker.disabled=true;asset.disabled=true;upload.disabled=true;palette.disabled=true;caption.disabled=true;const slot=currentSlot;try{
+ save.addEventListener("click",async()=>{if(busy||preparing||refreshing)return;busy=true;refresh.disabled=true;save.disabled=true;save.textContent="Publishing…";updateGrid();updateLibrary();colorPicker.disabled=true;addColor.disabled=true;clearColors.disabled=true;picker.disabled=true;asset.disabled=true;upload.disabled=true;palette.disabled=true;caption.disabled=true;const slot=currentSlot;try{
   const colors=slot==="palette"?paletteColors(palette.value).join(","):"";
   const src=slot==="palette"?"":currentSource;if(!validSource(src))throw Error("Choose a valid image.");
   await setDoc(reference(db,slot),{src,caption:caption.value.trim().slice(0,180),colors,updatedAt:serverTimestamp()});
@@ -248,8 +249,10 @@ export async function mountMediaEditor(container,slots=ALL_MEDIA_SLOTS){
   updateLibrary();
  }
  refresh.addEventListener("click",async()=>{
-  if(busy||preparing||dirty&&!confirm("Discard unsaved image changes and refresh?"))return;
-  await loadOverview();await load();
+  if(busy||preparing||refreshing||dirty&&!confirm("Discard unsaved image changes and refresh?"))return;
+  refreshing=true;save.disabled=true;asset.disabled=true;upload.disabled=true;caption.disabled=true;palette.disabled=true;colorPicker.disabled=true;addColor.disabled=true;clearColors.disabled=true;updateGrid();
+  try{await loadOverview();await load();}
+  finally{refreshing=false;refresh.disabled=false;updateGrid();updateLibrary();}
  });
  const overview=loadOverview();
  await Promise.all([overview,load()]);

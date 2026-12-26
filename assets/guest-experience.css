@@ -154,3 +154,14 @@
 .media-library-tile:hover,.media-library-tile:focus-visible{border-color:#304b42}
 .media-card-visual .wedding-palette-grid{width:100%;padding:8px;grid-template-columns:repeat(auto-fit,minmax(45px,1fr))}
 @media(prefers-reduced-motion:reduce){.media-card-loading .media-card-visual{animation:none}}
+
+/* Nonblocking means visually nonblocking as well. Keep full-screen
+   treatment only for explicitly blocking operations. */
+body:not(.global-loading-blocking) .global-loader{inset:auto 12px max(12px,env(safe-area-inset-bottom)) auto;padding:0;display:block;background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;max-width:calc(100vw - 24px);pointer-events:none}
+body:not(.global-loading-blocking) .global-loader-card{width:min(310px,calc(100vw - 24px));min-height:0;padding:10px 12px;border-radius:10px;display:grid;grid-template-columns:22px minmax(0,1fr);gap:3px 10px;text-align:left;box-shadow:0 4px 18px #45342c24;background:#fffaf5}
+body:not(.global-loading-blocking) .global-loader-emblem{display:none}
+body:not(.global-loading-blocking) .global-loader-spinner{width:20px;height:20px;margin:0;grid-row:span 2;align-self:center}
+body:not(.global-loading-blocking) .global-loader-spinner i:nth-child(2){inset:3px}
+body:not(.global-loading-blocking) .global-loader-spinner i:nth-child(3){inset:6px}
+body:not(.global-loading-blocking) .global-loader-card strong{font:600 13px/1.35 system-ui,sans-serif}
+body:not(.global-loading-blocking) .global-loader-card small{font-size:11px;margin:0;line-height:1.35}
