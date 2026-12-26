@@ -1,5 +1,5 @@
 import { plannerFirestore } from "./planner-firestore.js?v=20261225-visual1";
-import {mountMediaEditor,ALL_MEDIA_SLOTS,GUIDE_SLOTS} from "./wedding-media.js?v=20261227-media1";
+import {mountMediaEditor,ALL_MEDIA_SLOTS} from "./wedding-media.js?v=20261227-media1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
 "use strict";
@@ -111,6 +111,7 @@ function load() {
 let db = plannerFirestore.enabled ? seed() : load();
 if (plannerFirestore.enabled) localStorage.removeItem(STORAGE_KEY);
 let currentView = "overview";
+let archiveLoadSequence=0;
 let selectedId = null;
 let search = "";
 let showArchived = false;
@@ -532,6 +533,21 @@ const schemas = {
   },
 };
 
+function canOpenPlannerView(view,role=organizerRole){
+  if(role==="finance")return !["settings","guestguide","visuals","guests","tables","tasks","timeline","decisions","photos","operations"].includes(view);
+  if(role==="coordinator")return !["settings","guestguide","visuals","photos"].includes(view);
+  return true;
+}
+function studioShortcuts(role){
+  return [
+    ["guests","Guests & RSVPs","Manage seats and attendance"],
+    ["photos","Invitation links & photos","Send invitations and check camera uploads"],
+    ["visuals","Website images","Change covers, photos and attire colors"],
+    ["budget","Budget & spending","Review suppliers, expenses and payments"],
+    ["tasks","Checklist","See what needs to be done"],
+    ["operations","Wedding-day operations","Manage arrivals and check-in"]
+  ].filter(([view])=>canOpenPlannerView(view,role));
+}
 function renderOverview() {
   const supplierCommitted=vendorCommitted(), personalCommitted=expenseCommitted();
   const committed=totalCommitted(), paid=totalPaid(), remaining=num(db.settings.budget)-committed;
@@ -552,6 +568,9 @@ function renderOverview() {
       metric("Amount paid",money.format(paid),"supplier payments + direct expenses")+
       metric("Open tasks",openTasks(),overdueTasks()+" overdue")+
     '</div>'+
+    '<section class="planner-card studio-shortcuts"><div class="planner-card-head"><h3>Quick actions</h3></div><div class="studio-shortcut-grid">'+
+      studioShortcuts(organizerRole).map(([view,title,description])=>'<button type="button" data-jump="'+esc(view)+'"><strong>'+esc(title)+'</strong><small>'+esc(description)+'</small><span aria-hidden="true">→</span></button>').join("")+
+    '</div></section>'+
     '<section class="planner-card"><div class="planner-card-head"><h3>Action center · deadlines</h3><span>'+deadlines.filter(x=>x.date<todayISO()).length+' overdue</span></div><p class="planner-muted">Automatically generated from existing planning records; edit the source record to update its deadline.</p><div class="planner-mini-list">'+(deadlines.length?deadlines.slice(0,12).map(x=>'<button data-open-view="'+esc(x.view)+'" data-open-id="'+esc(x.id)+'"><span>'+esc(x.label)+'</span><small>'+esc(x.kind)+' · '+dateLabel(x.date)+'</small>'+statusBadge(x.date<todayISO()?"Overdue":x.date===todayISO()?"Due today":"Upcoming")+'</button>').join(""):empty("No outstanding dated actions."))+'</div></section>'+
     '<div class="planner-overview-grid">'+
       '<section class="planner-card"><div class="planner-card-head"><h3>Next priorities</h3><button data-jump="tasks">View checklist →</button></div>'+
@@ -596,8 +615,8 @@ function renderSettings() {
   formField("venueConfirmed","Venue status","select",db.settings.venueConfirmed?"Confirmed":"Tentative",true,["Tentative","Confirmed"])+
   '<div class="planner-field planner-field-wide"><label for="f-notes">Planning notes</label><textarea id="f-notes" name="notes" rows="4">'+esc(db.settings.notes||"")+'</textarea></div>'+
   '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save event setup</button><span id="planner-settings-msg"></span></div></form></div>'+
-  '<section class="planner-card wedding-media-editor" id="home-media-editor"></section>';
-  mountMediaEditor(root.querySelector("#home-media-editor"),ALL_MEDIA_SLOTS).catch(error=>{const panel=root.querySelector("#home-media-editor");if(panel)panel.textContent="Visual editor unavailable: "+error.message;});
+  '<section class="planner-card studio-related"><div><h3>Website images</h3><p>Manage all homepage, invitation and attire images in one place.</p></div><button class="button outlined" data-jump="visuals">Open image manager →</button></section>';
+  bindJumps();
   root.querySelector("#planner-settings-form").addEventListener("submit",async e=>{
     e.preventDefault();const fd=new FormData(e.currentTarget);
     if(fd.get("rsvpDeadline")&&fd.get("date")&&fd.get("rsvpDeadline")>fd.get("date")){alert("RSVP deadline must be on or before the wedding date.");return;}
@@ -629,8 +648,8 @@ function renderGuestGuide(){
       '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save guest guide</button><span id="planner-guest-guide-msg"></span></div>'+
     '</form>'+
   '</section>';
-  root.insertAdjacentHTML("beforeend",'<section class="planner-card wedding-media-editor" id="guide-media-editor"></section>');
-  mountMediaEditor(root.querySelector("#guide-media-editor"),GUIDE_SLOTS).catch(error=>{const panel=root.querySelector("#guide-media-editor");if(panel)panel.textContent="Visual editor unavailable: "+error.message;});
+  root.insertAdjacentHTML("beforeend",'<section class="planner-card studio-related"><div><h3>Attire images &amp; wedding colors</h3><p>Change outfit examples, the color palette and guest guide cover in Website images.</p></div><button class="button outlined" data-jump="visuals">Open image manager →</button></section>');
+  bindJumps();
   root.querySelector("#planner-guest-guide-form")?.addEventListener("submit",async e=>{
     e.preventDefault();
     const fd=new FormData(e.currentTarget);
@@ -1119,14 +1138,15 @@ function invitationManagerCard() {
   '</section>';
 }
 function bindInvitationManager() {
-  const panel=root.querySelector("#invitation-list");
-  const status=root.querySelector("#invitation-manager-status");
+  const manager=root.querySelector(".planner-invitation-card");
+  const panel=manager?.querySelector("#invitation-list");
+  const status=manager?.querySelector("#invitation-manager-status");
   if(!panel||!status)return;
   let busy=false;
   const run=async(name,data)=> (await callWeddingFunction(name)(data)).data||{};
   const setBusy=value=>{
     busy=value;
-    for(const button of root.querySelectorAll("#invitation-create,#invitation-refresh,[data-invitation-action]"))
+    for(const button of manager.querySelectorAll("#invitation-create,#invitation-refresh,[data-invitation-action]"))
       button.disabled=value;
   };
   const invitationMessage=(guest,link)=>{
@@ -1167,7 +1187,7 @@ function bindInvitationManager() {
       await navigator.clipboard.writeText(value);
       return true;
     }catch{
-      const fallback=fallbackSelector?root.querySelector(fallbackSelector):null;
+      const fallback=fallbackSelector?manager.querySelector(fallbackSelector):null;
       if(fallback?.select)fallback.select();
       return false;
     }
@@ -1175,18 +1195,18 @@ function bindInvitationManager() {
   const displayLink=(code,guest)=>{
     issuedInvitationLink=guestInvitationUrl(code);
     issuedInvitationMessage=invitationMessage(guest,issuedInvitationLink);
-    const output=root.querySelector("#invitation-link-value");
+    const output=manager.querySelector("#invitation-link-value");
     if(output)output.value=issuedInvitationLink;
-    const message=root.querySelector("#invitation-message-value");
+    const message=manager.querySelector("#invitation-message-value");
     if(message)message.value=issuedInvitationMessage;
-    const anchor=root.querySelector("#invitation-open");
+    const anchor=manager.querySelector("#invitation-open");
     if(anchor)anchor.href=issuedInvitationLink;
-    const area=root.querySelector("#invitation-generated-link");
+    const area=manager.querySelector("#invitation-generated-link");
     if(area)area.hidden=false;
   };
   const refresh=async()=>{
-    if(remoteActive)db.guests=await plannerFirestore.refreshGuests();
     const result=await run("listInvitations",{});
+    if(!panel.isConnected||!remoteActive||organizerRole!=="owner")return;
     const invitations=result.items||[];
     if(!invitations.length){panel.innerHTML='<p class="planner-muted">No invitations issued yet.</p>';return;}
     panel.innerHTML='<div class="planner-table-wrap"><table class="planner-table">'+
@@ -1276,7 +1296,7 @@ function bindInvitationManager() {
               }
             }
             issuedInvitationLink="";
-            const area=root.querySelector("#invitation-generated-link");
+            const area=manager.querySelector("#invitation-generated-link");
             if(area)area.hidden=true;
             status.textContent="Invitation, associated Drive photos, Sheet audit rows and linked planning guest permanently removed.";
           }
@@ -1289,9 +1309,9 @@ function bindInvitationManager() {
       });
     });
   };
-  root.querySelector("#invitation-create")?.addEventListener("click",async()=>{
+  manager.querySelector("#invitation-create")?.addEventListener("click",async()=>{
     if(busy)return;
-    const selected=root.querySelector("#invitation-guest-select")?.value;
+    const selected=manager.querySelector("#invitation-guest-select")?.value;
     const guest=active(db.guests).find(g=>g.id===selected);
     if(!guest){status.textContent="Select a saved guest first.";return;}
     setBusy(true);status.textContent="Issuing a private link for "+guest.name+"…";
@@ -1320,18 +1340,18 @@ function bindInvitationManager() {
       invitationServiceError(error,"invitation creation");}
     finally{setBusy(false);}
   });
-  root.querySelector("#invitation-refresh")?.addEventListener("click",()=>{
+  manager.querySelector("#invitation-refresh")?.addEventListener("click",()=>{
     refresh().catch(error=>{status.textContent="Could not load invitations: "+
       invitationServiceError(error,"invitation list");});
   });
-  root.querySelector("#invitation-copy-message")?.addEventListener("click",async()=>{
+  manager.querySelector("#invitation-copy-message")?.addEventListener("click",async()=>{
     if(!issuedInvitationMessage)return;
     const copied=await copyText(issuedInvitationMessage,"#invitation-message-value");
     status.textContent=copied
       ?"Messenger message copied. Paste it into your PM conversation with the guest."
       :"Copy the selected Messenger message using your browser.";
   });
-  root.querySelector("#invitation-copy")?.addEventListener("click",async()=>{
+  manager.querySelector("#invitation-copy")?.addEventListener("click",async()=>{
     if(!issuedInvitationLink)return;
     const copied=await copyText(issuedInvitationLink,"#invitation-link-value");
     status.textContent=copied
@@ -1344,20 +1364,19 @@ function bindInvitationManager() {
   });
 }
 
-async function renderPhotoArchive() {
-  root.innerHTML = header(
-    "Guest Photo Archive",
-    "Owner-only view of guest-camera uploads. The protected Google Sheet is an audit mirror; manage the archive here."
-  ) + invitationManagerCard()+
-    '<div class="planner-card"><div class="planner-loading-state">Loading private photo archive…</div></div>';
-
-
-  const token = window.WeddingUI?.begin(
-    "Loading photo archive…",
-    "Reading secure upload metadata from Firebase.",
-    { blocking: false, delay: 160 }
-  );
-
+function renderPhotoArchive(){
+  root.innerHTML=header("Invitation links & photos","Manage private invitation links and view confirmed wedding camera uploads.")+
+    invitationManagerCard()+
+    '<section id="photo-archive-panel" aria-label="Photo archive"><div class="planner-card"><div class="planner-loading-state">Loading private photo archive…</div></div></section>';
+  bindInvitationManager();
+  loadPhotoArchive(root.querySelector("#photo-archive-panel"));
+}
+async function loadPhotoArchive(panel){
+  if(!panel)return;
+  const request=++archiveLoadSequence;
+  const current=()=>request===archiveLoadSequence&&panel.isConnected&&currentView==="photos"&&remoteActive&&organizerRole==="owner";
+  const refresh=panel.querySelector("#photo-refresh");
+  if(refresh){refresh.disabled=true;refresh.textContent="Refreshing…";}
   try {
     const statusFn = callWeddingFunction("driveStorageStatus");
     const listFn = callWeddingFunction("listPhotoUploads");
@@ -1367,6 +1386,7 @@ async function renderPhotoArchive() {
       statusFn({}),
       listFn({ limit: 300 }),
     ]);
+    if(!current())return;
     const storageReady=statusResult.status==="fulfilled";
     const archiveReady=listResult.status==="fulfilled";
     const storage = storageReady ? (statusResult.value.data || {}) : {};
@@ -1392,11 +1412,7 @@ async function renderPhotoArchive() {
     const realFrames=items.length;
     const mb = value => (value/1024/1024).toFixed(1)+" MB";
 
-    root.innerHTML = header(
-      "Guest Photo Archive",
-      "Owner-only guest-camera archive. Google Drive stores the files; Firebase and the website remain the management layer.",
-      '<button class="button outlined planner-compact" id="photo-refresh">Refresh</button>'
-    ) + invitationManagerCard()+issuesHtml+
+    panel.innerHTML = '<div class="planner-page-head"><div><h2>Photo archive</h2><p>Confirmed guest photos and private storage.</p></div><button class="button outlined planner-compact" id="photo-refresh">Refresh photos</button></div>'+issuesHtml+
     (archiveReady ? '<div class="planner-metrics compact">'+
       metric("Real frames",realFrames,"Finalized guest uploads")+
       metric("Invitation passes",uniquePasses,"Unique guest/family codes")+
@@ -1421,17 +1437,14 @@ async function renderPhotoArchive() {
       '</tbody></table></div>':empty("No guest-camera frames have been finalized yet."))+
     '</section>' : '');
 
-    root.querySelector("#photo-refresh")?.addEventListener("click",renderPhotoArchive);
-    bindInvitationManager();
+    panel.querySelector("#photo-refresh")?.addEventListener("click",()=>loadPhotoArchive(panel));
   } catch(error) {
     console.error("Photo archive load failed",error);
-    root.innerHTML = header("Guest Photo Archive","Private Drive archive status.")+
-      invitationManagerCard()+
+    if(!current())return;
+    panel.innerHTML = '<div class="planner-page-head"><h2>Photo archive</h2><button class="button outlined" id="photo-refresh">Retry</button></div>'+
       '<div class="planner-card planner-error-card"><h3>Archive connection needs attention</h3><p>'+
         esc(invitationServiceError(error,"photo archive"))+'</p></div>';
-    bindInvitationManager();
-  } finally {
-    if(token) window.WeddingUI?.end(token);
+    panel.querySelector("#photo-refresh")?.addEventListener("click",()=>loadPhotoArchive(panel));
   }
 }
 
@@ -1484,11 +1497,18 @@ function renderOperations(){
     '<section class="planner-card"><div class="planner-card-head"><h3>Reception</h3><button data-jump="guests">Manage check-ins</button></div><p>'+seats.unassigned+' confirmed seats unassigned · '+seats.dietary+' parties with dietary notes · '+seats.checkInMismatch+' check-in mismatches</p></section>';
   bindJumps();
 }
+function renderWebsiteImages(){
+  root.innerHTML=header("Website images","Manage every guest-facing visual in one place.")+
+    '<section class="planner-card wedding-media-editor" id="home-media-editor"></section>';
+  const panel=root.querySelector("#home-media-editor");
+  mountMediaEditor(panel,ALL_MEDIA_SLOTS).catch(error=>{if(panel?.isConnected)panel.textContent="Visual editor unavailable: "+error.message;});
+}
 function renderCurrent() {
   selectedId = selectedId && currentView!=="overview" ? selectedId : selectedId;
   if(currentView==="overview")renderOverview();
   else if(currentView==="settings")renderSettings();
   else if(currentView==="guestguide")renderGuestGuide();
+  else if(currentView==="visuals")renderWebsiteImages();
   else if(currentView==="budget")renderBudget();
   else if(currentView==="photos")renderPhotoArchive();
   else if(currentView==="reports")renderReports();
@@ -1496,10 +1516,11 @@ function renderCurrent() {
   else renderEntity(currentView);
 }
 function switchPlanner(view,clear=true){
-  if(!["overview","settings","guestguide","budget","photos","reports","operations",...Object.keys(schemas)].includes(view))view="overview";
-  if(remoteActive&&((organizerRole==="finance"&&["settings","guestguide","guests","tables","tasks","timeline","decisions","photos","operations"].includes(view))||(organizerRole==="coordinator"&&["settings","guestguide","photos"].includes(view)))){alert("This section is not available to your organizer role.");return;}
+  if(!["overview","settings","guestguide","visuals","budget","photos","reports","operations",...Object.keys(schemas)].includes(view))view="overview";
+  if(remoteActive&&!canOpenPlannerView(view)){alert("This section is not available to your organizer role.");return;}
   if(["budget","contributions"].includes(view) && organizerRole==="coordinator")view="vendors";
   const previousView=currentView;
+  if(previousView!==view)archiveLoadSequence++;
   currentView=view;if(clear){selectedId=null;search="";showArchived=false;recordModalOpen=false;savingsModalOpen=false;guestFilter="All";paymentVendorPrefill=""}
   const navView=["vendors","expenses","contributions"].includes(view)?"budget":view==="tables"?"guests":view;
   document.querySelectorAll("[data-planner-view]").forEach(button=>{
@@ -1595,6 +1616,9 @@ document.getElementById("planner-reset").addEventListener("click",async()=>{
 
 function lockPlanner(message="Sign in with your organizer Google account to open the wedding workspace.", canSignIn=true) {
   remoteActive=false;
+  archiveLoadSequence++;
+  root.replaceChildren();
+  issuedInvitationLink="";issuedInvitationMessage="";
   document.dispatchEvent(new CustomEvent("wedding:organizer-access",{detail:{authorized:false}}));
   const gate=document.getElementById("planner-access-gate");
   const shell=document.getElementById("planner-secure-shell");
@@ -1647,17 +1671,16 @@ function unlockPlanner() {
 
 function applyRoleUI(role){
   organizerRole=role;
-  const hidden=new Set();
-  if(role==="coordinator"){hidden.add("settings");hidden.add("guestguide");hidden.add("photos");}
-  if(role==="finance"){["settings","guestguide","guests","tables","tasks","timeline","decisions","photos","operations"].forEach(x=>hidden.add(x));}
   document.querySelectorAll("[data-planner-view]").forEach(btn=>{
-    btn.hidden=hidden.has(btn.dataset.plannerView);
+    btn.hidden=!canOpenPlannerView(btn.dataset.plannerView,role);
   });
   document.querySelectorAll("#planner-mobile-section option").forEach(option=>{
-    const restricted=hidden.has(option.value);
+    const restricted=!canOpenPlannerView(option.value,role);
     option.hidden=restricted;
     option.disabled=restricted;
   });
+  document.querySelectorAll(".studio-nav-group").forEach(group=>{group.hidden=![...group.querySelectorAll("[data-planner-view]")].some(btn=>!btn.hidden);});
+  document.querySelectorAll("#planner-mobile-section optgroup").forEach(group=>{group.hidden=![...group.querySelectorAll("option")].some(option=>!option.hidden);group.disabled=group.hidden;});
   let signout=document.getElementById("planner-signout");
   if(!signout){
     signout=document.createElement("button");
