@@ -17,16 +17,110 @@ const rsvpStatus=document.getElementById("guest-details-rsvp-status");
 const cameraLink=document.getElementById("guest-details-camera-link");
 const deadlineNotice=document.getElementById("guest-rsvp-deadline-notice");
 const guideNav=document.getElementById("guest-guide-nav");
-// Buttons scroll within the page without changing the private invitation
-// fragment. Refreshing after a section jump still verifies the original code.
-guideNav?.addEventListener("click",event=>{
+// Fixed booklet. Actual HTML pages and the existing RSVP form remain
+// accessible; only the visible leaf/spread is interactive.
+const pages=[...document.querySelectorAll("[data-book-page]")];
+const spread=document.getElementById("booklet-spread");
+const stage=document.getElementById("booklet-stage");
+const bookNav=document.getElementById("booklet-navigation");
+const contents=document.getElementById("booklet-contents");
+const wide=matchMedia("(min-width: 900px)");
+const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)");
+let pageIndex=0,visiblePages=[0],bookReady=false,turningLeaf=null;
+const prevButtons=[document.getElementById("booklet-prev"),document.getElementById("booklet-side-prev")];
+const nextButtons=[document.getElementById("booklet-next"),document.getElementById("booklet-side-next")];
+function spreadFor(index){
+  if(!wide.matches||index===0||index===pages.length-1)return [index];
+  const first=index%2===1?index:index-1;
+  return [first,first+1];
+}
+function discardTurn(){
+  turningLeaf?.remove();
+  turningLeaf=null;
+}
+function turnLeaf(direction){
+  discardTurn();
+  if(reduceMotion.matches||typeof stage.animate!=="function")return;
+  // Animate a temporary, noninteractive copy of the departing paper leaf.
+  // The real form is never cloned into an interactive state.
+  const old=pages[direction>0?visiblePages.at(-1):visiblePages[0]];
+  if(!old)return;
+  const rect=old.getBoundingClientRect(),parent=stage.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const leaf=old.cloneNode(true);
+  leaf.removeAttribute("id");leaf.removeAttribute("data-book-page");
+  leaf.setAttribute("aria-hidden","true");leaf.inert=true;
+  leaf.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
+  leaf.querySelectorAll("input,select,textarea,button,a").forEach(el=>{el.removeAttribute("name");el.removeAttribute("href");el.setAttribute("tabindex","-1");if("disabled" in el)el.disabled=true;});
+  leaf.classList.add("booklet-turn-leaf");
+  Object.assign(leaf.style,{left:(rect.left-parent.left)+"px",top:(rect.top-parent.top)+"px",width:rect.width+"px",height:rect.height+"px",transformOrigin:direction>0?"left center":"right center"});
+  stage.append(leaf);turningLeaf=leaf;
+  const animation=leaf.animate([{transform:"perspective(1400px) rotateY(0deg)",boxShadow:"0 0 8px #4d39251a"},{transform:"perspective(1400px) rotateY("+(-direction*75)+"deg)",boxShadow:"12px 8px 28px #4d39254d",offset:.65},{transform:"perspective(1400px) rotateY("+(-direction*110)+"deg)",opacity:0}],{duration:520,easing:"cubic-bezier(.35,.02,.3,1)",fill:"forwards"});
+  animation.finished.catch(()=>{}).finally(()=>{leaf.remove();if(turningLeaf===leaf)turningLeaf=null;});
+}
+function showBookPage(index,{focus=true,animate=true}={}){
+  if(!bookReady)return;
+  index=Math.max(0,Math.min(pages.length-1,index));
+  const shown=spreadFor(index);
+  const changed=shown.join(",")!==visiblePages.join(",");
+  if(changed&&animate)turnLeaf(index>pageIndex?1:-1);
+  else if(!animate)discardTurn();
+  pageIndex=index;visiblePages=shown;
+  pages.forEach((page,i)=>{
+    const active=shown.includes(i);page.hidden=!active;page.inert=!active;
+    if(active){
+      const slots=[];
+      for(const image of page.querySelectorAll("[data-book-src]")){
+        if(!image.getAttribute("src"))image.src=image.dataset.bookSrc;
+        image.removeAttribute("data-book-src");
+      }
+      for(const el of page.querySelectorAll("[data-media-slot]"))slots.push(el.dataset.mediaSlot);
+      if(slots.length)startMedia([...new Set(slots)]);
+    }
+  });
+  spread.classList.toggle("is-spread",shown.length===2);
+  prevButtons.forEach(btn=>{btn.disabled=shown[0]===0;});
+  nextButtons.forEach(btn=>{btn.disabled=shown.at(-1)===pages.length-1;});
+  const label=shown.length===2?(shown[0]+1)+"–"+(shown[1]+1):String(shown[0]+1);
+  document.getElementById("booklet-page-number").textContent=label+" / "+pages.length;
+  if(focus){pages[index].focus({preventScroll:true});if(changed)stage.scrollIntoView({block:"start",behavior:"instant"});}
+}
+function stepBook(direction){
+  showBookPage(direction>0?visiblePages.at(-1)+1:visiblePages[0]-1);
+}
+prevButtons.forEach(btn=>btn?.addEventListener("click",()=>stepBook(-1)));
+nextButtons.forEach(btn=>btn?.addEventListener("click",()=>stepBook(1)));
+document.getElementById("booklet-open")?.addEventListener("click",()=>showBookPage(1));
+document.addEventListener("click",event=>{
   const button=event.target.closest("[data-guide-section]");
-  if(!button)return;
-  const section=document.getElementById(button.dataset.guideSection);
-  if(!section)return;
-  section.focus({preventScroll:true});
-  section.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+  if(!button||!bookReady)return;
+  const index=pages.findIndex(page=>page.id===button.dataset.guideSection);
+  if(index<0)return;
+  contents.open=false;showBookPage(index);
 });
+wide.addEventListener("change",()=>showBookPage(pageIndex,{focus:false,animate:false}));
+document.addEventListener("keydown",event=>{
+  if(!bookReady||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.target.closest("input,select,textarea,button,a,summary,[contenteditable]"))return;
+  if(event.key==="ArrowRight"||event.key==="ArrowLeft"){event.preventDefault();stepBook(event.key==="ArrowRight"?1:-1);}
+});
+let touchStart=null;
+stage.addEventListener("touchstart",event=>{
+  touchStart=event.touches.length===1&&!event.target.closest("input,select,textarea,button,a")?{x:event.touches[0].clientX,y:event.touches[0].clientY}:null;
+},{passive:true});
+stage.addEventListener("touchend",event=>{
+  if(!touchStart)return;
+  const point=event.changedTouches[0],dx=point.clientX-touchStart.x,dy=point.clientY-touchStart.y;
+  touchStart=null;
+  if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.7)stepBook(dx<0?1:-1);
+},{passive:true});
+stage.addEventListener("touchcancel",()=>{touchStart=null;},{passive:true});
+function enableBooklet(){
+  bookReady=true;guideNav.hidden=false;contents.hidden=false;bookNav.hidden=false;
+  document.getElementById("booklet-open").hidden=false;
+  document.getElementById("booklet-side-prev").hidden=false;
+  document.getElementById("booklet-side-next").hidden=false;
+  showBookPage(0,{focus:false,animate:false});
+}
 let published=window.WEDDING_PUBLIC_DETAILS||{};
 let invitation=null;
 let authApi=null;
@@ -46,8 +140,8 @@ function renderGuide(){
   if(!grid||!empty)return;
   const guide=published.guestGuide||{};
   const sections=[
-    ["attire","Dress code / attire"],["whatToWear","What to wear"],["whatToBring","What to bring"],
-    ["preparation","Things to prepare"],["arrival","Arrival"],["venueInstructions","Venue instructions"],
+    ["whatToBring","What to bring"],
+    ["preparation","Things to prepare"],["venueInstructions","Venue instructions"],
     ["transportParking","Parking / transport"],["reminders","Important reminders"],["contact","Who to contact"]
   ];
   grid.replaceChildren();
@@ -59,7 +153,7 @@ function renderGuide(){
     const copy=document.createElement("p");
     heading.textContent=label;copy.textContent=value;card.append(heading,copy);grid.appendChild(card);
   }
-  empty.hidden=Boolean(grid.children.length)||document.getElementById("guest-visual-guide")?.hidden===false;
+  empty.hidden=Boolean(grid.children.length);
 }
 function deadlinePassed(deadline, now=Date.now()){
   return /^20\d{2}-\d{2}-\d{2}$/.test(deadline||"")&&new Date(now+8*3600000).toISOString().slice(0,10)>deadline;
@@ -77,14 +171,22 @@ function renderPublic(){
   text("details-venue",String(published.venueName||"Venue to be confirmed")+(published.venueName&&published.venueTentative?" (tentative)":""));
   text("details-city",String(published.city||"Location to be confirmed"));
   text("details-rsvp-deadline",published.rsvpDeadline?formatDate(published.rsvpDeadline):"To be confirmed");
+  text("booklet-cover-date",formatDate(published.date)+(published.date&&published.dateTentative?" (tentative)":""));
+  text("booklet-attire",String(published.guestGuide?.attire||"Dress code to be confirmed."));
+  const wear=document.getElementById("booklet-what-to-wear");wear.textContent=String(published.guestGuide?.whatToWear||"");wear.hidden=!wear.textContent.trim();
+  text("booklet-arrival",String(published.guestGuide?.arrival||"Arrival details to be confirmed."));
+  text("booklet-ceremony",String(published.ceremony||"Ceremony details to be confirmed."));
+  const destination=[published.venueName,published.city].filter(Boolean).join(", ");
+  for(const id of ["booklet-directions","booklet-closing-directions"]){const link=document.getElementById(id);link.hidden=!destination||!published.venueName||published.venueTentative!==false;if(!link.hidden)link.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(destination);else link.removeAttribute("href");}
   renderGuide();
   configureConfirmation();
 }
 function renderInvitation(){
   if(!invitation)return;
-  party.textContent="For: "+(invitation.partyLabel||"our invited guest");
+  party.textContent="For "+(invitation.partyLabel||"our invited guest");
   const seats=Math.max(1,Number(invitation.invitedSeats||1));
   seatsNode.textContent=seats+" seat"+(seats===1?"":"s");
+  text("booklet-reserved-seats",seatsNode.textContent);
   const options=Array.from({length:seats},(_,i)=>{
     const option=document.createElement("option");
     option.value=String(i+1);
@@ -120,15 +222,14 @@ async function loadInvitation(){
     form.hidden=true;messenger.hidden=true;
     return;
   }
-  cameraLink.href="./index.html#camera/"+code;
+  cameraLink.href="./index.html?camera=1#camera/"+code;
   await guestUser();
   const response=await callGuestFunction("getInvitationDetails")({code});
   invitation=response.data||{};
   cameraLink.hidden=false;
-  if(guideNav)guideNav.hidden=false;
-  startMedia(GUIDE_SLOTS);
   renderInvitation();
   configureConfirmation();
+  enableBooklet();
   status.textContent="Your invitation is ready.";
 }
 form?.addEventListener("change",event=>{

@@ -82,7 +82,7 @@ let handoffCode = "";
 let handoffReturnFocus = null;
 function invitationHandoffUrl(code, current = window.location.href) {
   const url = new URL(current);
-  url.search = "";
+  url.search = "?camera=1";
   url.hash = CODE_PATTERN.test(code || "") ? "camera/" + code : "camera";
   return url.href;
 }
