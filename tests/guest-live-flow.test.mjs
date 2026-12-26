@@ -32,7 +32,7 @@ test("normal invitation flow has no rehearsal or preview code",()=>{
 });
 test("clean invitation sends practical details to a separate page",()=>{
   assert.match(html,/id="guest-invitation-details-link"/);
-  assert.match(html,/View guest guide &amp; RSVP/);
+  assert.match(html,/Wedding details &amp; RSVP/);
   assert.match(html,/id="guest-invitation-details-link" hidden/);
   assert.doesNotMatch(html,/id="guest-invite-guide"/);
   assert.doesNotMatch(html,/id="guest-invitation-rsvp"/);
