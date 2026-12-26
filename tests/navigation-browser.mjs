@@ -70,6 +70,38 @@ try{
   await context.close();
  }
 
+ // Request-count budget using the real app with local stub feature modules.
+ // Fresh contexts avoid HTTP cache masking unnecessary image requests.
+ for(const fixture of [{hash:"#camera/ABCDEFGH",view:"camera",expected:"invitation-cover.webp"},{hash:"#planner",view:"planner",expected:null},{hash:"#home",view:"home",expected:"hero-desktop.webp"}]){
+  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
+  const page=await context.newPage();
+  const images=[];
+  page.on("request",req=>{if(req.url().includes("/assets/photos/"))images.push(req.url().split("/").pop());});
+  await page.route("**/*",route=>{
+    const request=route.request();
+    const uri=new URL(request.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(request.resourceType()==="script"&&uri.pathname!=="/assets/app.js"){
+      return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=["heroDesktop","heroMobile","invitationCover"];export function startMedia(){};export function start(){}'});
+    }
+    return route.continue();
+  });
+  await page.goto(url+fixture.hash);
+  await page.waitForFunction(view=>document.body.dataset.activeView===view,fixture.view);
+  if(fixture.expected)await page.waitForFunction(name=>[...document.images].some(img=>img.currentSrc.endsWith(name)&&img.complete&&img.naturalWidth>0),fixture.expected);
+  await page.waitForTimeout(250);
+  if(fixture.view==="camera")assert.deepEqual([...new Set(images)],["invitation-cover.webp"],"Invitation must not fetch home photos");
+  if(fixture.view==="planner")assert.equal(images.length,0,"Studio must not download guest-facing photos on entry");
+  if(fixture.view==="home"){assert.ok(images.includes("hero-desktop.webp"));assert.ok(!images.includes("invitation-cover.webp"));}
+  console.log("PASS resource budget",fixture.view,JSON.stringify([...new Set(images)]));
+  if(fixture.view==="camera"){
+    await page.evaluate(()=>location.hash="#home");
+    await page.waitForFunction(()=>document.body.dataset.activeView==="home");
+    await page.waitForFunction(()=>document.querySelector('[data-media-slot="heroDesktop"]').naturalWidth>0);
+    assert.ok(await page.locator(".ambient-layer").count());
+  }
+  await context.close();
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){

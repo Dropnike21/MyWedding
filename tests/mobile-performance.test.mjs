@@ -97,3 +97,13 @@ test("mobile preview disables costly compositing but retains photo effects",()=>
   assert.match(app,/combinedPreviewFilter\(\{preview:true\}\)/);
   assert.match(app,/context\.filter\s*=\s*combinedPreviewFilter\(\)/);
 });
+
+test("private invitation and planner entry defer unrelated image downloads",()=>{
+ const tags=[...html.matchAll(/<(img|source)\b[^>]*\bdata-media-slot="[^"]+"[^>]*>/g)].map(x=>x[0]);
+ assert.equal(tags.length,9);
+ for(const tag of tags){assert.match(tag,/data-view-src(?:set)?="\.\/assets\/photos\//);assert.doesNotMatch(tag,/\s(?:src|srcset)="\.\/assets\/photos\//);}
+ assert.match(app,/activateViewImages\(activeSection\)/);
+ assert.match(app,/if\(view==="home"\)initializeHomeExperience\(\)/);
+ assert.match(app,/if\(activeView!==view\)return/);
+ assert.match(app,/if\(mapFrame&&document.body.dataset.activeView==="home"\)/);
+});
