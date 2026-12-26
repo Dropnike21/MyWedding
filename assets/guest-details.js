@@ -163,7 +163,7 @@ form?.addEventListener("submit",async event=>{
     console.error(error);
     rsvpStatus.dataset.feedback="error";
     rsvpStatus.textContent=String(error?.code||"").includes("failed-precondition")?"Website confirmation is closed. Contact the couple directly to confirm or change attendance.":"Attendance could not be saved. Reopen your invitation and try again, or contact the couple.";
-  }finally{choices.forEach((control,index)=>control.disabled=previousDisabled[index]);button.disabled=false;button.textContent=original;form.removeAttribute("aria-busy")}
+  }finally{button.disabled=false;button.textContent=original;choices.forEach((control,index)=>control.disabled=previousDisabled[index]);form.removeAttribute("aria-busy")}
 });
 
 document.addEventListener("wedding:public-details",event=>{
