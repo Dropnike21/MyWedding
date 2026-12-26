@@ -3,7 +3,7 @@ import {Script,runInNewContext} from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
-const app=read("assets/app.js"),guest=read("assets/guest-camera.js"),css=read("assets/camera-portrait.css"),html=read("index.html");
+const app=read("assets/camera-controls.js").replace(/export \{resetCamera\};/,""),guest=read("assets/guest-camera.js"),css=read("assets/camera-portrait.css"),html=read("index.html");
 test("camera progress is emitted per frame without a saving overlay",()=>{
  const body=guest.slice(guest.indexOf("async function uploadCapturedPhoto"),guest.indexOf("function queueCapturedPhoto"));
  assert.doesNotMatch(body,/WeddingUI/);
