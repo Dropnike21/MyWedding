@@ -73,3 +73,11 @@ test("archive load updates only its own panel and rejects stale responses",()=>{
  assert.doesNotMatch(loader,/root\.innerHTML|invitationManagerCard\(\)|bindInvitationManager\(\)/);
  assert.match(loader,/panel\.innerHTML/);
 });
+
+test("invitation refresh retains current planner RSVP values with separate archive loading",()=>{
+ const body=planner.slice(planner.indexOf("function bindInvitationManager"),planner.indexOf("function renderPhotoArchive"));
+ assert.match(body,/\[freshGuests,result\]=await Promise\.all/);
+ assert.match(body,/plannerFirestore\.refreshGuests\(\)/);
+ assert.ok(body.indexOf("if(!panel.isConnected")<body.indexOf("db.guests=freshGuests"));
+ assert.match(body,/manager\.querySelector\("#invitation-guest-select"\)/);
+});

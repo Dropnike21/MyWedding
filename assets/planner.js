@@ -1205,8 +1205,22 @@ function bindInvitationManager() {
     if(area)area.hidden=false;
   };
   const refresh=async()=>{
-    const result=await run("listInvitations",{});
+    // Read current planner attendance and issued links together. Keep the
+    // existing guest data until both reads finish, and never apply a stale
+    // response after navigating away or signing out.
+    const [freshGuests,result]=await Promise.all([
+      remoteActive?plannerFirestore.refreshGuests():Promise.resolve(db.guests),
+      run("listInvitations",{})
+    ]);
     if(!panel.isConnected||!remoteActive||organizerRole!=="owner")return;
+    db.guests=freshGuests;
+    const guestPicker=manager.querySelector("#invitation-guest-select");
+    if(guestPicker){
+      const selected=guestPicker.value;
+      guestPicker.innerHTML='<option value="">Choose a saved guest</option>'+active(db.guests).map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+" · "+esc(g.seats)+" seats</option>").join("");
+      guestPicker.value=selected;
+      if(!guestPicker.value)guestPicker.value="";
+    }
     const invitations=result.items||[];
     if(!invitations.length){panel.innerHTML='<p class="planner-muted">No invitations issued yet.</p>';return;}
     panel.innerHTML='<div class="planner-table-wrap"><table class="planner-table">'+
