@@ -1,5 +1,5 @@
 import { plannerFirestore } from "./planner-firestore.js?v=20261225-visual1";
-import {mountMediaEditor,HOME_SLOTS,GUIDE_SLOTS} from "./wedding-media.js?v=20261225-visual1";
+import {mountMediaEditor,ALL_MEDIA_SLOTS,GUIDE_SLOTS} from "./wedding-media.js?v=20261227-media1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
 "use strict";
@@ -597,7 +597,7 @@ function renderSettings() {
   '<div class="planner-field planner-field-wide"><label for="f-notes">Planning notes</label><textarea id="f-notes" name="notes" rows="4">'+esc(db.settings.notes||"")+'</textarea></div>'+
   '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save event setup</button><span id="planner-settings-msg"></span></div></form></div>'+
   '<section class="planner-card wedding-media-editor" id="home-media-editor"></section>';
-  mountMediaEditor(root.querySelector("#home-media-editor"),HOME_SLOTS).catch(error=>{const panel=root.querySelector("#home-media-editor");if(panel)panel.textContent="Visual editor unavailable: "+error.message;});
+  mountMediaEditor(root.querySelector("#home-media-editor"),ALL_MEDIA_SLOTS).catch(error=>{const panel=root.querySelector("#home-media-editor");if(panel)panel.textContent="Visual editor unavailable: "+error.message;});
   root.querySelector("#planner-settings-form").addEventListener("submit",async e=>{
     e.preventDefault();const fd=new FormData(e.currentTarget);
     if(fd.get("rsvpDeadline")&&fd.get("date")&&fd.get("rsvpDeadline")>fd.get("date")){alert("RSVP deadline must be on or before the wedding date.");return;}
@@ -746,9 +746,9 @@ function renderEntity(view) {
   });
   root.querySelector("#planner-invitation-manage")?.addEventListener("click",()=>switchPlanner("photos"));
   root.querySelector("#planner-refresh-guests")?.addEventListener("click",async()=>{
-    const token=window.WeddingUI?.begin("Refreshing attendance…","Reading the latest guest responses.",{blocking:true,delay:0});
-    const button=root.querySelector("#planner-refresh-guests");if(button)button.disabled=true;
-    try{db.guests=await plannerFirestore.refreshGuests();if(currentView==="guests")renderEntity(view)}catch(error){alert("Could not refresh attendance. Save pending changes and try again. "+(error?.message||""))}finally{if(button)button.disabled=false;if(token)window.WeddingUI?.end(token)}
+    const button=root.querySelector("#planner-refresh-guests");if(button?.disabled)return;
+    const original=button?.textContent;if(button){button.disabled=true;button.textContent="Refreshing…";}
+    try{db.guests=await plannerFirestore.refreshGuests();if(currentView==="guests")renderEntity(view)}catch(error){alert("Could not refresh attendance. Save pending changes and try again. "+(error?.message||""))}finally{if(button){button.disabled=false;button.textContent=original;}}
   });
   root.querySelector("#guest-filter")?.addEventListener("change",e=>{guestFilter=e.target.value;selectedId=null;recordModalOpen=false;renderEntity(view)});
   root.querySelector("#planner-archived-toggle").addEventListener("click",()=>{
@@ -1698,14 +1698,14 @@ async function initializePlanner(){
   let initialToken=window.WeddingUI?.begin(
     "Connecting Wedding Studio…",
     "Checking your organizer session.",
-    {blocking:true,delay:120}
+    {blocking:false,delay:300}
   );
 
   plannerFirestore.onAuth(async user=>{
     const token=initialToken || window.WeddingUI?.begin(
       user?"Loading wedding plan…":"Updating organizer session…",
       user?"Reading the latest Firebase planning records.":"Checking sign-in status.",
-      {blocking:Boolean(user),delay:160}
+      {blocking:false,delay:300}
     );
     initialToken=null;
 
