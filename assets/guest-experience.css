@@ -165,3 +165,21 @@ body:not(.global-loading-blocking) .global-loader-spinner i:nth-child(2){inset:3
 body:not(.global-loading-blocking) .global-loader-spinner i:nth-child(3){inset:6px}
 body:not(.global-loading-blocking) .global-loader-card strong{font:600 13px/1.35 system-ui,sans-serif}
 body:not(.global-loading-blocking) .global-loader-card small{font-size:11px;margin:0;line-height:1.35}
+
+/* Grouped Studio navigation and meaningful, role-aware shortcuts. */
+.studio-nav-group{display:grid;gap:3px;margin-top:12px;min-width:0}
+.studio-nav-group[hidden]{display:none!important}
+.studio-nav-group h3{font:700 10px/1.3 system-ui,sans-serif;letter-spacing:.6px;text-transform:uppercase;color:inherit;opacity:.72;margin:4px 8px}
+.studio-nav-group .planner-nav{width:100%;min-height:44px;text-align:left}
+.studio-nav-group .planner-nav b{overflow-wrap:anywhere}
+.studio-shortcut-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:10px}
+.studio-shortcut-grid button{position:relative;display:grid;gap:5px;min-width:0;min-height:78px;text-align:left;border:1px solid #d6dcd6;border-radius:10px;background:#fffdf8;color:#304b42;padding:13px 32px 13px 13px;cursor:pointer;font:inherit}
+.studio-shortcut-grid button strong{font-size:14px;line-height:1.35}
+.studio-shortcut-grid button small{font-size:12px;line-height:1.4;color:#59675d}
+.studio-shortcut-grid button span{position:absolute;right:12px;top:13px}
+.studio-shortcut-grid button:hover,.studio-shortcut-grid button:focus-visible{border-color:#486455;background:#f0f3ed}
+.studio-related{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.studio-related h3{margin:0 0 5px}
+.studio-related p{margin:0;font-size:13px;line-height:1.45}
+.studio-related .button{min-height:44px}
+#photo-archive-panel{display:grid;gap:12px;min-width:0}

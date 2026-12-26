@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
   <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-nav2" />
-  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261227-media1" />
-  <script src="./assets/app.js?v=20261225-visual1-media1" defer></script>
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261227-studio1" />
+  <script src="./assets/app.js?v=20261225-visual1-media1-studio1" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -196,32 +196,45 @@
             <label for="planner-mobile-section">PLANNING SECTIONS</label>
             <select id="planner-mobile-section" aria-label="Choose Wedding Studio section">
               <option value="overview">Overview</option>
-              <option value="settings">Event setup</option>
-              <option value="guestguide">Guest guide</option>
-              <option value="guests">Guests &amp; RSVPs</option>
-              <option value="photos">Photo archive</option>
-              <option value="budget">Budget &amp; spending</option>
-              <option value="tasks">Checklist</option>
-              <option value="operations">Day operations</option>
-              <option value="reports">Reports &amp; exports</option>
-              <option value="timeline">Wedding day timeline</option>
-              <option value="decisions">Decisions</option>
+              <optgroup label="Guests &amp; website">
+                <option value="guests">Guests &amp; RSVPs</option>
+                <option value="photos">Invitation links &amp; photos</option>
+                <option value="visuals">Website images</option>
+                <option value="guestguide">Guest guide</option>
+              </optgroup>
+              <optgroup label="Planning">
+                <option value="settings">Event setup</option>
+                <option value="budget">Budget &amp; spending</option>
+                <option value="tasks">Checklist</option>
+                <option value="reports">Reports &amp; exports</option>
+              </optgroup>
+              <optgroup label="Wedding day &amp; decisions">
+                <option value="operations">Day operations</option>
+                <option value="timeline">Wedding day timeline</option>
+                <option value="decisions">Decisions</option>
+              </optgroup>
             </select>
           </div>
           <aside class="planner-sidebar" aria-label="Wedding planning sections">
             <div class="planner-sidebar-title">WEDDING STUDIO</div>
             <button type="button" class="planner-nav active" data-planner-view="overview"><span>◈</span><b>Overview</b><small>At a glance</small></button>
-            <button type="button" class="planner-nav" data-planner-view="settings"><span>◇</span><b>Event setup</b><small>Date, venue, limits</small></button>
-            <button type="button" class="planner-nav" data-planner-view="guestguide"><span>✦</span><b>Guest guide</b><small>Attire, bring, venue notes</small></button>
-            <button type="button" class="planner-nav" data-planner-view="guests"><span>♧</span><b>Guests</b><small>Invites & RSVPs</small></button>
-            <button type="button" class="planner-nav" data-planner-view="photos"><span>▧</span><b>Photo archive</b><small>Guest camera uploads</small></button>
-            <button type="button" class="planner-nav" data-planner-view="budget"><span>₱</span><b>Budget &amp; spending</b><small>Suppliers, expenses, payments</small></button>
-            <button type="button" class="planner-nav" data-planner-view="tasks"><span>☑</span><b>Checklist</b><small>Tasks & deadlines</small></button>
-            <button type="button" class="planner-nav" data-planner-view="operations"><span>◎</span><b>Day operations</b><small>Arrivals &amp; check-in</small></button>
-            <button type="button" class="planner-nav" data-planner-view="reports"><span>▤</span><b>Reports</b><small>CSV exports</small></button>
-            <button type="button" class="planner-nav" data-planner-view="timeline"><span>◷</span><b>Wedding day</b><small>Run of show</small></button>
-            <button type="button" class="planner-nav" data-planner-view="decisions"><span>?</span><b>Decisions</b><small>Open choices</small></button>
-            <div class="planner-sidebar-note">Manage real invitation links and uploaded photos under Photo archive. Firebase backend deployment is required.</div>
+            <div class="studio-nav-group"><h3>Guests &amp; website</h3>
+              <button type="button" class="planner-nav" data-planner-view="guests"><span>♧</span><b>Guests &amp; RSVPs</b><small>Attendance &amp; seating</small></button>
+              <button type="button" class="planner-nav" data-planner-view="photos"><span>▧</span><b>Invitation links &amp; photos</b><small>Send links &amp; camera archive</small></button>
+              <button type="button" class="planner-nav" data-planner-view="visuals"><span>▣</span><b>Website images</b><small>All photos &amp; attire colors</small></button>
+              <button type="button" class="planner-nav" data-planner-view="guestguide"><span>✦</span><b>Guest guide</b><small>What guests need to know</small></button>
+            </div>
+            <div class="studio-nav-group"><h3>Planning</h3>
+              <button type="button" class="planner-nav" data-planner-view="settings"><span>◇</span><b>Event setup</b><small>Date, venue, limits</small></button>
+              <button type="button" class="planner-nav" data-planner-view="budget"><span>₱</span><b>Budget &amp; spending</b><small>Suppliers, expenses, payments</small></button>
+              <button type="button" class="planner-nav" data-planner-view="tasks"><span>☑</span><b>Checklist</b><small>Tasks &amp; deadlines</small></button>
+              <button type="button" class="planner-nav" data-planner-view="reports"><span>▤</span><b>Reports</b><small>CSV exports</small></button>
+            </div>
+            <div class="studio-nav-group"><h3>Wedding day &amp; decisions</h3>
+              <button type="button" class="planner-nav" data-planner-view="operations"><span>◎</span><b>Day operations</b><small>Arrivals &amp; check-in</small></button>
+              <button type="button" class="planner-nav" data-planner-view="timeline"><span>◷</span><b>Wedding day</b><small>Run of show</small></button>
+              <button type="button" class="planner-nav" data-planner-view="decisions"><span>?</span><b>Decisions</b><small>Open choices</small></button>
+            </div>
           </aside>
 
           <main class="planner-workspace" id="planner-workspace" aria-live="polite">
