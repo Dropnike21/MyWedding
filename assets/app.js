@@ -73,7 +73,7 @@
 
   const featureModules = new Map();
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file==="planner.js"?"20261227-studio1":["guest-camera.js","wedding-media.js"].includes(file)?"20261227-media1":BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file==="planner.js"?"20261227-feedback1":["guest-camera.js","wedding-media.js"].includes(file)?"20261227-media1":BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -1874,10 +1874,9 @@
 
   function setupTilt() {
     if (!finePointer || !motionOK) return;
-    const selector = [
-      ".fact", ".system-node", ".camera-shell", ".invitation-access",
-      ".planner-metric", ".planner-card", ".project-state"
-    ].join(",");
+    // Keep decorative movement on the public home page only. Studio forms
+    // and camera controls must remain steady under the pointer.
+    const selector = "#view-home .fact";
     document.querySelectorAll(selector).forEach(card => {
       if (card.dataset.tiltReady) return;
       card.dataset.tiltReady = "1";
@@ -1900,7 +1899,7 @@
 
   function setupMagneticButtons() {
     if (!finePointer || !motionOK) return;
-    document.querySelectorAll(".button,.text-link,.main-nav button").forEach(button => {
+    document.querySelectorAll("#view-home .button,#view-home .text-link").forEach(button => {
       if (button.dataset.magneticReady) return;
       button.dataset.magneticReady = "1";
       button.classList.add("magnetic");
@@ -1920,7 +1919,9 @@
   }
 
   function setupRipples() {
+    if(!motionOK)return;
     document.addEventListener("pointerdown", event => {
+      if(document.body.dataset.activeView!=="home")return;
       const target = event.target.closest(".button,.planner-nav,.main-nav button,.invitation-row");
       if (!target || target.disabled) return;
       const r = target.getBoundingClientRect();
@@ -1930,6 +1931,7 @@
       ripple.style.top = event.clientY - r.top + "px";
       target.appendChild(ripple);
       ripple.addEventListener("animationend", () => ripple.remove(), { once: true });
+      setTimeout(()=>ripple.remove(),800);
     });
   }
 
@@ -1980,8 +1982,10 @@
 
   function refreshInteractions(scope = document) {
     registerReveals(scope);
-    setupTilt();
-    setupMagneticButtons();
+    if(document.body.dataset.activeView==="home"){
+      setupTilt();
+      setupMagneticButtons();
+    }
   }
 
   function updateOrganizerNavigation(){

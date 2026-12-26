@@ -48,6 +48,7 @@ try{
   assert.equal(await page.locator('.studio-nav-group').count(),3);
   assert.equal(await page.locator('#planner-mobile-section option[value="visuals"]').textContent(),"Website images");
   assert.equal(await page.locator('[data-planner-view="visuals"]').count(),1);
+  assert.equal(await page.locator('.planner-mode').getAttribute('role'),'status');
   await page.waitForTimeout(650);
   const initial=await page.locator(".site-header").boundingBox();
   await page.evaluate(()=>{window.scrollTo({top:500,behavior:"instant"});document.body.classList.add("page-scrolled")});

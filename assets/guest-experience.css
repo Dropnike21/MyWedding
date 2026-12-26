@@ -183,3 +183,22 @@ body:not(.global-loading-blocking) .global-loader-card small{font-size:11px;marg
 .studio-related p{margin:0;font-size:13px;line-height:1.45}
 .studio-related .button{min-height:44px}
 #photo-archive-panel{display:grid;gap:12px;min-width:0}
+
+/* Stable controls and quiet, accessible feedback. */
+#view-planner .planner-card,#view-planner .planner-metric,#view-planner .planner-table tbody tr,#view-planner .planner-nav{transform:none!important}
+#view-planner .planner-metric:hover strong{transform:none}
+#view-planner .planner-shell-enter{animation:none}
+#view-planner .button,#view-planner .planner-nav,.media-manager-card,.studio-shortcut-grid button,.guest-welcome-actions .button,.camera-browser-dialog .button,#guest-rsvp-form button{transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease}
+#view-planner :is(button,a,input,select,textarea,summary):focus-visible,.guest-welcome-card :is(button,a,summary):focus-visible,.camera-browser-dialog :is(button,input):focus-visible,#guest-rsvp-form :is(button,input,select):focus-visible{outline:2px solid #436b58;outline-offset:3px}
+#view-planner button[aria-busy=true],#guest-rsvp-form[aria-busy=true] button[type=submit]{cursor:wait}
+.planner-mode[data-sync-state=saved] .live-dot{background:#438064;box-shadow:none}
+.planner-mode[data-sync-state=pending] .live-dot{background:#ac8049;box-shadow:none}
+.planner-mode[data-sync-state=warning] .live-dot{background:#ac8049;box-shadow:none}
+.planner-mode[data-sync-state=error] .live-dot{background:#b3544d;box-shadow:none}
+.planner-mode[data-sync-state=error]{color:#8a302d}
+[data-feedback=saved]{color:#365e49!important}
+[data-feedback=error]{color:#943b36!important}
+[data-feedback=pending]{color:#6d5b44!important}
+@media(prefers-reduced-motion:reduce){
+ #view-planner *, .guest-welcome-card *, .camera-browser-dialog *{transition:none!important}
+}

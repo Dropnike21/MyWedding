@@ -131,19 +131,24 @@ form?.addEventListener("submit",async event=>{
   const maxSeats=Math.max(1,Number(invitation.invitedSeats||1));
   const attendingSeats=selected==="Yes"?Math.min(maxSeats,Math.max(1,Number(seatSelect.value||1))):0;
   const button=form.querySelector('button[type="submit"]');
-  button.disabled=true;rsvpStatus.textContent="Saving attendance…";
+  if(button.disabled)return;
+  const original=button.textContent;
+  button.disabled=true;button.textContent="Saving RSVP…";form.setAttribute("aria-busy","true");
+  rsvpStatus.dataset.feedback="pending";rsvpStatus.textContent="Saving attendance…";
   try{
     await callGuestFunction(guestAccessConfig.callableName)({code});
     const response=await callGuestFunction("respondToInvitation")({rsvp:selected,attendingSeats});
     invitation={...invitation,...response.data};
     renderInvitation();
+    rsvpStatus.dataset.feedback="saved";
     rsvpStatus.textContent=selected==="Yes"
       ?"Attendance saved: "+Number(response.data?.confirmedSeats||attendingSeats)+" of "+maxSeats+" attending."
       :"Attendance saved: "+selected+".";
   }catch(error){
     console.error(error);
+    rsvpStatus.dataset.feedback="error";
     rsvpStatus.textContent=String(error?.code||"").includes("failed-precondition")?"Website confirmation is closed. Contact the couple directly to confirm or change attendance.":"Attendance could not be saved. Reopen your invitation and try again, or contact the couple.";
-  }finally{button.disabled=false}
+  }finally{button.disabled=false;button.textContent=original;form.removeAttribute("aria-busy")}
 });
 
 document.addEventListener("wedding:public-details",event=>{

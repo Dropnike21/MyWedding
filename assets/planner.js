@@ -131,13 +131,16 @@ function setSyncState(label,bad=false) {
   const note=document.querySelector(".planner-toolbar small");
   const retry=document.getElementById("planner-retry-save");
   if(retry)retry.hidden=!(bad||label==="PLANNER SYNCED");
+  const friendly={"SYNCING":"Saving changes…","FIREBASE SYNCED":"All changes saved","PLANNER SYNCED":"Plan saved · website update pending","SYNC ERROR":"Changes not saved","RESETTING":"Clearing planning data…","FIREBASE CONNECTING":"Connecting…","SIGN-IN REQUIRED":"Sign-in required"};
+  const state=bad?"error":label==="FIREBASE SYNCED"?"saved":label==="PLANNER SYNCED"?"warning":label==="SYNCING"||label==="RESETTING"||label==="FIREBASE CONNECTING"?"pending":"neutral";
   if(mode){
-    mode.innerHTML='<span class="live-dot"></span>'+esc(label);
+    mode.innerHTML='<span class="live-dot" aria-hidden="true"></span>'+esc(friendly[label]||label);
+    mode.dataset.syncState=state;
     mode.classList.toggle("error",bad);
   }
   if(note && remoteActive){
     note.textContent=bad ? "Sync problem — unsaved changes remain in this tab. Retry before closing." :
-      label==="SYNCING"?"Saving changes to Firebase…":"Firebase is the primary planner database.";
+      label==="SYNCING"?"Keep this tab open until your changes are saved.":"Your planning records are stored securely.";
   }
 }
 
@@ -167,7 +170,10 @@ function save() {
         if(revision!==saveRevision)return false;
         unsavedChanges=true;
         setSyncState("SYNC ERROR",true);
-        alert("Firebase could not confirm that change. It is still visible in this tab, but do not refresh until a later save shows FIREBASE SYNCED.\n\n"+(error?.message||"Unknown sync error"));
+        // Keep a persistent, actionable warning rather than interrupting
+        // another task with a browser alert. Retry save remains available.
+        const note=document.querySelector(".planner-toolbar small");
+        if(note)note.textContent="Changes could not be saved. Keep this tab open and use Retry save.";
         return false;
       });
   }
@@ -614,7 +620,7 @@ function renderSettings() {
   formField("dateConfirmed","Wedding date status","select",db.settings.dateConfirmed?"Confirmed":"Tentative",true,["Tentative","Confirmed"])+
   formField("venueConfirmed","Venue status","select",db.settings.venueConfirmed?"Confirmed":"Tentative",true,["Tentative","Confirmed"])+
   '<div class="planner-field planner-field-wide"><label for="f-notes">Planning notes</label><textarea id="f-notes" name="notes" rows="4">'+esc(db.settings.notes||"")+'</textarea></div>'+
-  '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save event setup</button><span id="planner-settings-msg"></span></div></form></div>'+
+  '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save event setup</button><span id="planner-settings-msg" role="status" aria-live="polite"></span></div></form></div>'+
   '<section class="planner-card studio-related"><div><h3>Website images</h3><p>Manage all homepage, invitation and attire images in one place.</p></div><button class="button outlined" data-jump="visuals">Open image manager →</button></section>';
   bindJumps();
   root.querySelector("#planner-settings-form").addEventListener("submit",async e=>{
@@ -622,8 +628,15 @@ function renderSettings() {
     if(fd.get("rsvpDeadline")&&fd.get("date")&&fd.get("rsvpDeadline")>fd.get("date")){alert("RSVP deadline must be on or before the wedding date.");return;}
     if(fd.get("venueConfirmed")==="Confirmed"&&!String(fd.get("venue")||"").trim()){alert("Enter a venue before confirming it.");return;}
     db.settings={...db.settings,date:fd.get("date"),budget:num(fd.get("budget")),guestTarget:num(fd.get("guestTarget")),ceremony:String(fd.get("ceremony")||""),venue:String(fd.get("venue")||""),city:String(fd.get("city")||""),rsvpMode:String(fd.get("rsvpMode")||"Both"),rsvpDeadline:String(fd.get("rsvpDeadline")||""),dateConfirmed:fd.get("dateConfirmed")==="Confirmed",venueConfirmed:fd.get("venueConfirmed")==="Confirmed",notes:String(fd.get("notes")||"")};
-    const msg=root.querySelector("#planner-settings-msg");msg.textContent="Saving…";
-    const ok=await save();if(msg.isConnected)msg.textContent=ok?(remoteActive?"Saved to Firebase.":"Saved locally."):"Save not confirmed.";
+    const msg=root.querySelector("#planner-settings-msg"),button=e.currentTarget.querySelector('button[type="submit"]');
+    if(button?.disabled)return;
+    const original=button?.textContent;
+    if(button){button.disabled=true;button.textContent="Saving…";button.setAttribute("aria-busy","true");}
+    msg.textContent="Saving…";msg.dataset.feedback="pending";
+    try{
+      const ok=await save();
+      if(msg.isConnected){msg.textContent=ok?(remoteActive?"Changes saved.":"Saved locally."):"Not saved. Please retry.";msg.dataset.feedback=ok?"saved":"error";}
+    }finally{if(button){button.disabled=false;button.textContent=original;button.removeAttribute("aria-busy");}}
     updateToolbar();
   });
 }
@@ -645,7 +658,7 @@ function renderGuestGuide(){
       formField("transportParking","Parking / transport instructions","textarea",guide.transportParking||"",false)+
       formField("reminders","Important reminders","textarea",guide.reminders||"",false)+
       formField("contact","Who to contact on the day","textarea",guide.contact||"",false)+
-      '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save guest guide</button><span id="planner-guest-guide-msg"></span></div>'+
+      '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">Save guest guide</button><span id="planner-guest-guide-msg" role="status" aria-live="polite"></span></div>'+
     '</form>'+
   '</section>';
   root.insertAdjacentHTML("beforeend",'<section class="planner-card studio-related"><div><h3>Attire images &amp; wedding colors</h3><p>Change outfit examples, the color palette and guest guide cover in Website images.</p></div><button class="button outlined" data-jump="visuals">Open image manager →</button></section>');
@@ -667,8 +680,15 @@ function renderGuestGuide(){
         contact:String(fd.get("contact")||"").trim()
       }
     };
-    const msg=root.querySelector("#planner-guest-guide-msg");msg.textContent="Saving…";
-    const ok=await save();if(msg.isConnected)msg.textContent=ok?(remoteActive?"Saved to Firebase.":"Saved locally."):"Save not confirmed.";
+    const msg=root.querySelector("#planner-guest-guide-msg"),button=e.currentTarget.querySelector('button[type="submit"]');
+    if(button?.disabled)return;
+    const original=button?.textContent;
+    if(button){button.disabled=true;button.textContent="Saving…";button.setAttribute("aria-busy","true");}
+    msg.textContent="Saving…";msg.dataset.feedback="pending";
+    try{
+      const ok=await save();
+      if(msg.isConnected){msg.textContent=ok?(remoteActive?"Changes saved.":"Saved locally."):"Not saved. Please retry.";msg.dataset.feedback=ok?"saved":"error";}
+    }finally{if(button){button.disabled=false;button.textContent=original;button.removeAttribute("aria-busy");}}
     updateToolbar();
   });
 }
