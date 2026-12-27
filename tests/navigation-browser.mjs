@@ -220,6 +220,37 @@ try{
   if(process.env.BOOKLET_SCREENSHOTS&&[390,1440].includes(width))await page.screenshot({path:resolve(process.env.BOOKLET_SCREENSHOTS,`${width}x${height}-closing.png`),fullPage:true,animations:"disabled"});
   await page.locator('#book-closing [data-guide-section="guest-rsvp-section"]').click();
   assert.equal(await page.locator("#guest-details-seat-select").inputValue(),"2");
+  if(width===390||width===1440&&height===900){
+    // Simulate genuinely long configured instructions, not just a small
+    // placeholder. Every word must remain reachable without document scroll.
+    await page.evaluate(()=>{
+      document.dispatchEvent(new CustomEvent("wedding:public-details",{detail:{guestGuide:{reminders:("Please allow time for travel and check your reserved seats. ").repeat(100)+"END OF REMINDERS"}}}));
+    });
+    await page.locator("#booklet-contents summary").click();
+    await page.locator('#guest-guide-nav [data-guide-section="book-details"]').click();
+    const longPage=page.locator("#book-details .booklet-page-content");
+    const hint=page.locator("#book-details .booklet-scroll-hint");
+    await hint.waitFor({state:"visible"});
+    assert.match(await longPage.getAttribute("aria-label"),/Scroll within this page/);
+    assert.ok(await longPage.evaluate(el=>el.scrollHeight>el.clientHeight+3));
+    await verifyBookFrame();
+    await longPage.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    await hint.waitFor({state:"hidden"});
+    assert.ok(await longPage.evaluate(el=>{
+      const last=el.querySelector(".guest-guide-grid article:last-child p");
+      return last.textContent.endsWith("END OF REMINDERS")&&last.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom+2;
+    }),"Last configured instruction must be reachable");
+    await verifyBookFrame();
+    // Leave this spread entirely, then return and verify its scroll resets.
+    await page.locator("#booklet-next").click();
+    await page.locator("#booklet-contents summary").click();
+    await page.locator('#guest-guide-nav [data-guide-section="book-details"]').click();
+    await hint.waitFor({state:"visible"});
+    assert.equal(await longPage.evaluate(el=>el.scrollTop),0);
+    await page.locator("#booklet-contents summary").click();
+    await page.locator('#guest-guide-nav [data-guide-section="guest-rsvp-section"]').click();
+    console.log("PASS long page content remains reachable",width,height);
+  }
   if(width===390){
     await page.emulateMedia({reducedMotion:"no-preference"});
     await page.locator("#booklet-next").click();
