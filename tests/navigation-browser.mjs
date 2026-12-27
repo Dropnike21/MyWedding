@@ -82,7 +82,7 @@ try{
     const request=route.request();
     const uri=new URL(request.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js"].includes(uri.pathname)){
+    if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js","/assets/invitation-return.js"].includes(uri.pathname)){
       return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=["heroDesktop","heroMobile","invitationCover"];export function startMedia(){};export function start(){}'});
     }
     return route.continue();
@@ -117,7 +117,7 @@ try{
   await page.route("**/*",route=>{
     const req=route.request(),uri=new URL(req.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(req.resourceType()==="script"&&uri.pathname!=="/assets/app.js")return route.fulfill({contentType:"text/javascript",body:'export function start(){}'});
+    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export function start(){}'});
     return route.continue();
   });
   await page.goto(url+"#camera/ABCDEFGH");
@@ -264,6 +264,57 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Booklet overflow at "+width);
   console.log("PASS viewport-fit booklet and RSVP",width,height);
   await page.close();
+ }
+ // Real return navigation with synthetic private codes; no live Firebase.
+ {
+  const helper=await readFile(resolve(root,"assets/invitation-return.js"),"utf8");
+  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
+  const page=await context.newPage();
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/camera-controls.js"].includes(uri.pathname))
+      return route.fulfill({contentType:"text/javascript",body:'export function start(){};export const HOME_SLOTS=[];export function startMedia(){}'});
+    return route.continue();
+  });
+  const booklet=url.replace("index.html","guest-details.html");
+  await page.goto(booklet+"#ABCDEFGH");
+  await page.evaluate(()=>window.WeddingInvitationReturn.remember("ABCDEFGH"));
+  await page.goto(url+"#home");
+  assert.equal(new URL(page.url()).hash,"#home");
+  await page.locator('[data-view="camera"]').click();
+  await page.waitForURL("**/guest-details.html#ABCDEFGH");
+  await page.goto(url+"#home");
+  await page.locator('.hero-copy [data-go="camera"]').click();
+  await page.waitForURL("**/guest-details.html#ABCDEFGH");
+  await page.goto(url+"?camera=1#camera/ABCDEFGH");
+  await page.waitForFunction(()=>document.body.dataset.activeView==="camera");
+  await page.evaluate(()=>history.replaceState(null,"",location.pathname+location.search+"#camera"));
+  await page.reload();
+  await page.waitForFunction(()=>document.body.dataset.activeView==="camera");
+  await page.evaluate(()=>{
+    document.querySelector("#camera-gate-wrap").hidden=true;
+    document.querySelector("#camera-session").hidden=false;
+    document.body.classList.add("camera-session-active");
+    window.__holdReturn=event=>event.preventDefault();
+    document.addEventListener("wedding:invitation-return-request",window.__holdReturn);
+  });
+  const back=page.locator("#camera-invitation-return");
+  assert.ok(await back.isVisible());
+  assert.ok((await back.boundingBox()).height>=44);
+  await back.click();
+  assert.equal(new URL(page.url()).hash,"#camera");
+  await page.evaluate(()=>document.removeEventListener("wedding:invitation-return-request",window.__holdReturn));
+  await back.click();
+  await page.waitForURL("**/guest-details.html#ABCDEFGH");
+  // A new tab without an opener must not inherit another guest's code.
+  const fresh=await context.newPage();
+  await fresh.goto(booklet);
+  await fresh.addScriptTag({content:helper});
+  assert.equal(await fresh.evaluate(()=>window.WeddingInvitationReturn.get()),"");
+  await fresh.close();
+  console.log("PASS same-tab return from home and immersive camera");
+  await context.close();
  }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");

@@ -58,7 +58,7 @@ try{
      await page.route("**/*",route=>{
       const request=route.request(),uri=new URL(request.url());
       if(uri.origin!==origin)return route.abort();
-      if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js"].includes(uri.pathname))
+      if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js","/assets/invitation-return.js"].includes(uri.pathname))
        return route.fulfill({contentType:"text/javascript",body:stub});
       return route.continue();
      });

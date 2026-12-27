@@ -50,3 +50,17 @@ test("overflow cues are local to each visible page and do not change page height
  assert.match(js,/new ResizeObserver\(scheduleOverflowCheck\)/);
  assert.match(read("assets/guest-details.css"),/\.booklet-scroll-hint\{position:absolute/);
 });
+
+test("return navigation is tab scoped and camera exits protect outstanding photos",()=>{
+ const helper=read("assets/invitation-return.js"),camera=read("assets/guest-camera.js"),controls=read("assets/camera-controls.js");
+ assert.match(helper,/sessionStorage\.setItem/);
+ assert.doesNotMatch(helper,/localStorage\.setItem/);
+ assert.match(helper,/url\.hash=code/);
+ assert.match(helper,/cancelable:true/);
+ assert.match(js,/WeddingInvitationReturn\?\.remember\(code\)/);
+ assert.match(camera,/WeddingInvitationReturn\?\.remember\(code\)/);
+ assert.match(camera,/if\(!queuedPhotoCount&&!verificationInProgress\)return/);
+ assert.match(controls,/if\(!camera\.capturing\)return/);
+ assert.match(read("index.html"),/id="camera-invitation-return"/);
+ assert.match(html,/id="booklet-code-entry"/);
+});
