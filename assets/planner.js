@@ -1169,7 +1169,9 @@ function bindInvitationManager() {
     for(const button of manager.querySelectorAll("#invitation-create,#invitation-refresh,[data-invitation-action]"))
       button.disabled=value;
   };
-  const invitationMessage=(guest,link)=>{
+  const invitationMessage=(guest,link,code)=>{
+    const cleanCode=String(code||"").trim().toUpperCase();
+    const formattedCode=/^[A-HJ-NP-Z2-9]{8}$/.test(cleanCode)?cleanCode.slice(0,4)+"-"+cleanCode.slice(4):cleanCode;
     const date=db.settings.date?dateLabel(db.settings.date):"Date to be confirmed";
     const ceremony=String(db.settings.ceremony||"Civil wedding").trim()||"Civil wedding";
     const venue=String(db.settings.venue||"Venue to be confirmed").trim()||"Venue to be confirmed";
@@ -1193,8 +1195,14 @@ function bindInvitationManager() {
       "Seats reserved: "+seats,
       ...(db.settings.rsvpDeadline?["RSVP by: "+dateLabel(db.settings.rsvpDeadline)+" (Philippine time)"]:[]),
       "",
-      "Open this private link for the full wedding guide — attire, what to bring, preparation, venue instructions, reminders — and your wedding-camera pass:",
+      "YOUR INVITATION CODE",
+      formattedCode,
+      "Please save this code. You can use it to reopen your invitation or access the wedding camera if needed.",
+      "",
+      "YOUR PRIVATE INVITATION LINK",
+      "Open this link for the full wedding guide — attire, what to bring, preparation, venue instructions, reminders — and your wedding-camera pass:",
       link,
+      "Please keep your invitation code and link private.",
       "",
       confirmation,
       "",
@@ -1214,7 +1222,7 @@ function bindInvitationManager() {
   };
   const displayLink=(code,guest)=>{
     issuedInvitationLink=guestInvitationUrl(code);
-    issuedInvitationMessage=invitationMessage(guest,issuedInvitationLink);
+    issuedInvitationMessage=invitationMessage(guest,issuedInvitationLink,code);
     const output=manager.querySelector("#invitation-link-value");
     if(output)output.value=issuedInvitationLink;
     const message=manager.querySelector("#invitation-message-value");
@@ -1294,7 +1302,7 @@ function bindInvitationManager() {
             status.textContent="Opened "+item.partyLabel+"'s current invitation.";
             return;
           }
-          const value=action==="copy-link"?link:invitationMessage(guest,link);
+          const value=action==="copy-link"?link:invitationMessage(guest,link,item.code);
           displayLink(item.code,guest);
           const copied=await copyText(value,action==="copy-link"?"#invitation-link-value":"#invitation-message-value");
           status.textContent=copied
