@@ -141,3 +141,254 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:rad
 .booklet-top{position:sticky;top:0;z-index:8;background:#e8e5dff5;padding:4px 0;box-shadow:0 4px 10px #e8e5dfb0}
 .booklet-stage{scroll-margin-top:70px}
 .booklet-page .guest-attire-grid img{width:100%;max-height:280px;object-fit:contain}
+
+/* Refined stationery: an embossed cover, a stitched spine and different
+   compositions for each leaf. All decorative artwork is bundled locally. */
+.invitation-booklet{background:#e7e5df;--book-paper:#fffdf6;--book-rose:#875e59;--book-green:#405b4e}
+.booklet-shell{max-width:1190px}
+.booklet-top{background:#e7e5dff5}
+.booklet-stage{perspective:1800px}
+.booklet-spread{border-radius:3px 5px 5px 3px;box-shadow:0 15px 34px #493a2929,0 3px 0 #cbbfaa,0 6px 0 #e6dece,0 9px 0 #d6cbb9}
+.booklet-page{isolation:isolate;background-image:linear-gradient(112deg,#fffef9,#fcf8ef);background-size:100%;border-color:#e1d7c5;padding-top:76px;gap:15px}
+.booklet-page:before,.booklet-page:after{content:"";position:absolute;pointer-events:none;z-index:-1;width:var(--floral-size,146px);height:var(--floral-size,146px);background:url("./booklet-botanical.svg") center/contain no-repeat}
+.booklet-page:before{top:0;left:0}
+.booklet-page:after{bottom:0;right:0;transform:rotate(180deg)}
+.booklet-cover{--floral-size:210px;background-image:linear-gradient(135deg,#fffdf5,#f8f2e5);outline:1px solid #c7b391;outline-offset:-13px;box-shadow:inset 4px 0 8px #87724c19}
+.booklet-cover:before,.booklet-cover:after{opacity:.91}
+.booklet-monogram{position:relative;display:flex;align-items:center;justify-content:center;width:138px;height:138px;margin:0 auto 6px;border:1px solid #bba785;border-radius:50%;font-size:76px;letter-spacing:-12px;padding:0 10px 4px 0;color:#526b58;text-shadow:0 1px #fff,0 -1px #8b9b8a}
+.booklet-monogram:before{content:"";position:absolute;inset:6px;border:1px solid #e0d2b7;border-radius:50%;pointer-events:none}
+.booklet-monogram i{font-size:38px;letter-spacing:-4px;z-index:1;color:#946a5c;margin:24px -6px 0}
+.booklet-couple{display:grid;justify-items:center;gap:0;line-height:.98!important}
+.booklet-couple>span{font-size:clamp(40px,8vw,62px);letter-spacing:-1.5px}
+.booklet-couple>em{font-size:28px;font-weight:400;line-height:1.05;margin:3px 0}
+.booklet-ornament{display:flex;align-items:center;gap:12px;color:#a48d65;font-size:23px;line-height:1}
+.booklet-ornament span{display:block;width:45px;height:1px;background:#cdbb9f}
+.booklet-cover .booklet-script{font-size:17px}
+.booklet-cover .booklet-folio{margin-top:0}
+.booklet-kicker{letter-spacing:2px;font-size:10px;color:#657165}
+.booklet-page h2{font-size:clamp(32px,5vw,43px);font-weight:400}
+.booklet-welcome{--floral-size:122px;background-image:linear-gradient(145deg,#fffdf7,#f9eee8)}
+.booklet-welcome .booklet-photo{width:min(100%,236px);aspect-ratio:4/5;border:7px solid #fffef9;border-radius:48% 48% 3px 3px / 35% 35% 3px 3px}
+.booklet-welcome .booklet-guest-name{font-size:27px;line-height:1.2}
+.booklet-reserved{background:#f4e9df;border-color:#ddc9b6;color:#42584c;border-radius:2px}
+.booklet-celebration{--floral-size:110px}
+.booklet-celebration .booklet-photo-wide{width:100%;max-width:340px;border-radius:2px;border:5px solid #fff;box-shadow:0 2px 8px #604c3422}
+.booklet-celebration .guest-details-summary article{background:transparent;border:0;border-bottom:1px solid #ddcfbb;border-radius:0;text-align:center;padding:10px 5px}
+.booklet-celebration .guest-details-summary span{font-size:10px;letter-spacing:1.3px}
+.booklet-celebration .guest-details-summary strong{font:normal 17px/1.3 Georgia,serif}
+.booklet-attire{--floral-size:122px;background-image:linear-gradient(145deg,#fffdf7,#f2f5ec)}
+.booklet-attire .guest-visual-guide{margin:0;padding:10px;background:transparent;border:0;text-align:center}
+.booklet-attire .guest-visual-heading small{display:none}
+.booklet-attire .guest-visual-heading h3{font-size:19px}
+.booklet-attire .guest-visual-heading p{font-size:13px;line-height:1.4}
+.booklet-attire .guest-attire-grid{margin-top:12px;gap:9px}
+.booklet-attire .guest-attire-grid img{border-radius:3px;border:1px solid #ddd7c7;background:#fffdf6}
+.booklet-attire .wedding-palette-grid{margin:10px auto 0;justify-content:center}
+.booklet-attire .wedding-swatch>span{height:48px;border-radius:50%;width:48px;margin:0 auto}
+.booklet-schedule{--floral-size:125px;background-image:linear-gradient(160deg,#fffdf6,#f6efe1)}
+.booklet-schedule .booklet-timeline{margin-top:13px;position:relative;gap:8px}
+.booklet-timeline article{border-bottom:0;padding:13px 0;position:relative}
+.booklet-timeline article:not(:last-child):after{content:"";position:absolute;top:56px;bottom:-16px;left:23px;width:1px;background:#a9b8a3}
+.booklet-timeline article>.booklet-timeline-icon{width:47px;height:47px;border:1px solid #bdc9b6;background:#edf1e7}
+.booklet-timeline-icon svg{width:32px;height:32px;stroke:#587361;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.booklet-schedule .booklet-note{font-style:italic}
+.booklet-finer{--floral-size:104px}
+.booklet-finer .guest-guide-grid{grid-template-columns:1fr;gap:0}
+.booklet-finer .guest-guide-grid article{border:0;border-bottom:1px solid #e2d9ca;border-radius:0;background:transparent;padding:11px 0}
+.booklet-finer .booklet-notes article{padding:0 0 12px}
+.booklet-finer .booklet-notes h3{font-size:20px;color:#5a6c5d}
+.booklet-rsvp{--floral-size:118px;background-image:linear-gradient(155deg,#fffdf7,#f8f0e9)}
+.booklet-rsvp .guest-rsvp-form,.booklet-rsvp .guest-confirmation-choice{background:#ffffffa6;border-color:#ddd1bf;border-radius:8px;padding:13px}
+.booklet-rsvp .guest-rsvp-options span{font-weight:600;border-color:#d3d8ce}
+.booklet-rsvp .guest-rsvp-options input:checked+span{background:#edf2e7;border-color:#6e8a72}
+.booklet-closing{--floral-size:176px;background-image:linear-gradient(145deg,#fffdf7,#f7ece8);outline:1px solid #dccab1;outline-offset:-12px}
+.booklet-closing-seal{font:34px/1 Georgia,serif;color:#536b58;border-bottom:1px solid #bea887;padding:0 15px 9px}
+.booklet-closing-seal i{color:#946a5c;font-size:23px}
+.booklet-destinations{gap:7px}
+.booklet-primary,.booklet-secondary{border-radius:5px}
+.booklet-primary{background:#405b4e}
+.booklet-secondary{background:#fffdf6d9}
+.booklet-contents nav{max-height:calc(100dvh - 90px);overflow:auto}
+.booklet-contents nav button[aria-current=page]{background:#edf1e9;color:#304b42;box-shadow:inset 3px 0 #708973}
+.booklet-navigation{position:sticky;bottom:max(8px,env(safe-area-inset-bottom));z-index:6;width:min(100%,560px);padding:7px;background:#f9f6eef5;border:1px solid #d9d0bf;border-radius:9px;box-shadow:0 5px 16px #493a2926}
+.booklet-navigation-label{display:grid;gap:3px;text-align:center;min-width:0}
+#booklet-page-caption{font:11px/1.25 system-ui,sans-serif;max-width:135px;color:#657165;overflow-wrap:anywhere}
+.booklet-side{min-width:44px;width:44px;height:44px;background:#fffdf6d9}
+.booklet-turn-leaf{overflow:visible;backface-visibility:visible;transform-style:preserve-3d;will-change:transform,opacity}
+.booklet-turn-front,.booklet-turn-back{position:absolute!important;inset:0;width:100%;height:100%;min-height:0;overflow:hidden;backface-visibility:hidden;box-shadow:0 3px 20px #4d392533}
+.booklet-turn-front:after{filter:brightness(.98)}
+.booklet-turn-back{display:grid;place-items:center;transform:rotateY(180deg);border:1px solid #d8c8b0;background:linear-gradient(90deg,#cabcaa55,transparent 9%,#fffdf7 45%,#e5d8c333 88%,#a795793d),url("./booklet-botanical.svg") top left/125px no-repeat,#fffaf0;color:#a9987d;font:30px Georgia,serif}
+@media(min-width:900px){
+ .booklet-stage{max-width:670px;margin-inline:auto;padding-inline:52px}
+ .booklet-stage.is-spread{max-width:none}
+ .booklet-spread.is-spread .booklet-page:nth-child(even){box-shadow:inset -16px 0 16px -14px #6b563e,inset -2px 0 #c5b49c}
+ .booklet-spread.is-spread .booklet-page:nth-child(odd){box-shadow:inset 16px 0 16px -14px #6b563e,inset 2px 0 #c5b49c}
+}
+@media(max-width:899px){
+ .booklet-page{--floral-size:105px;padding-top:62px}
+ .booklet-cover{--floral-size:160px;min-height:575px;gap:11px;padding:54px 44px 31px}
+ .booklet-monogram{width:106px;height:106px;font-size:59px}
+ .booklet-monogram i{font-size:29px;margin-top:19px}
+ .booklet-cover .booklet-primary{margin-top:5px}
+ .booklet-cover .booklet-couple>span{font-size:44px}
+ .booklet-closing{--floral-size:128px}
+ .booklet-side{border-radius:50%}
+ .booklet-navigation{width:min(100%,560px);gap:5px;padding:5px}
+ #booklet-page-caption{max-width:105px;font-size:10px}
+}
+@media(max-width:360px){
+ .booklet-cover{padding-inline:43px}
+ .booklet-page{padding-inline:43px}
+ .booklet-cover .booklet-couple>span{font-size:40px}
+ .booklet-navigation button{padding-inline:6px}
+ #booklet-page-caption{max-width:74px}
+}
+@media(prefers-reduced-motion:reduce){.booklet-turn-leaf{display:none!important}}
+
+/* Viewport-sized reading surface. The book, its centered edge controls,
+   header and bottom navigation stay in view. Long content scrolls within
+   its own leaf rather than shrinking the type or moving the whole book. */
+.invitation-booklet{
+  background:radial-gradient(ellipse at 48% 42%,#fff9ec 0%,#eae4d7 48%,#d9dfd3 100%);
+  min-height:100vh;min-height:100dvh;overflow:hidden;
+}
+.invitation-booklet:before{
+  background:linear-gradient(120deg,#fffdf43b,#f5ecdb10),url("./booklet-botanical.svg") -4vw -5vh / min(42vw,530px) auto no-repeat,url("./booklet-botanical.svg") 104% 110% / min(39vw,500px) auto no-repeat;
+  filter:blur(12px);opacity:.57;inset:-15px;pointer-events:none
+}
+.invitation-booklet:after{
+  content:"";position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 34%,#58675017 100%),repeating-linear-gradient(36deg,#80785f04 0 1px,transparent 1px 4px);z-index:0
+}
+.booklet-shell{
+  position:relative;z-index:1;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+  align-items:stretch;gap:6px;width:min(1260px,calc(100% - 20px));max-width:none;
+  height:100vh;height:100dvh;margin:0 auto;padding:7px 0 max(7px,env(safe-area-inset-bottom));min-height:0
+}
+.booklet-top{
+  position:relative;top:auto;background:transparent;box-shadow:none;
+  min-height:44px;padding:0 5px;margin:0;
+}
+.booklet-top>p{color:#58695a}
+.booklet-contents summary{background:#fffdf6de;box-shadow:0 2px 8px #584c3610}
+.booklet-stage,.booklet-stage.is-spread{
+  --book-gutter:48px;position:relative;display:grid;place-items:center;min-width:0;min-height:0;height:100%;width:min(100%,650px);max-width:none;
+  margin:0 auto;padding:10px var(--book-gutter);overflow:hidden;perspective:1800px;scroll-margin:0
+}
+.booklet-stage.is-spread{width:min(100%,calc((100dvh - 124px)*1.58 + 96px))}
+.booklet-spread,.booklet-spread.is-spread{
+  position:relative;width:100%;height:100%;min-height:0;max-width:none;margin:0;grid-template-rows:minmax(0,1fr);
+  box-shadow:0 14px 22px -7px #51442e4d,0 25px 40px -19px #51442e55,0 3px 0 #cbbfaa,0 6px 0 #e8dfce
+}
+.booklet-page,.booklet-cover,.booklet-closing{
+  display:grid;grid-template-rows:minmax(0,1fr) auto;justify-content:stretch;align-items:stretch;
+  height:100%;min-height:0;min-width:0;padding:0;gap:0;overflow:hidden
+}
+.booklet-page-content{
+  display:flex;flex-direction:column;align-items:center;gap:clamp(8px,1.35dvh,14px);min-height:0;min-width:0;
+  padding:clamp(22px,5.6dvh,54px) clamp(24px,3.7vw,46px) 10px;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bfb6a3 transparent;
+  touch-action:pan-y pinch-zoom;scroll-padding:12px;
+}
+.booklet-page-content>*{flex-shrink:0;max-width:100%}
+.booklet-cover .booklet-page-content,.booklet-closing .booklet-page-content{justify-content:safe center}
+.booklet-page-content:focus-visible{outline:2px solid #829b83;outline-offset:-3px}
+.booklet-page .booklet-folio{margin:0;padding:5px 0 8px;text-align:center;font-size:10px;line-height:1.2}
+.booklet-page h2{font-size:clamp(26px,4.8dvh,42px);line-height:1.12}
+.booklet-page p{font-size:15px;line-height:1.45}
+.booklet-page .booklet-photo{margin:0;width:min(100%,224px,calc((100dvh - 124px)*.32));aspect-ratio:4/5;max-height:29dvh}
+.booklet-page .booklet-photo-wide{margin:0;width:min(100%,340px,calc((100dvh - 124px)*.58));aspect-ratio:3/2;max-height:25dvh}
+.booklet-page .booklet-photo img,.booklet-page .booklet-photo-wide img{height:100%;width:100%;object-fit:cover}
+.booklet-welcome .booklet-guest-name{font-size:clamp(20px,3.3dvh,27px)}
+.booklet-reserved{padding:6px 10px}
+.booklet-celebration .guest-details-summary{gap:3px 10px}
+.booklet-celebration .guest-details-summary article{padding:5px 2px}
+.booklet-celebration .guest-details-summary strong{margin-top:3px;font-size:16px}
+.booklet-attire .guest-visual-guide{padding:3px 0;margin:0}
+.booklet-attire .guest-attire-grid img{max-height:24dvh}
+.booklet-attire .guest-attire-grid{gap:7px}
+.booklet-attire .guest-visual-heading p{font-size:13px}
+.booklet-attire .wedding-palette-grid{margin-top:6px;grid-template-columns:repeat(auto-fit,minmax(42px,1fr));gap:6px}
+.booklet-attire .wedding-swatch>span{width:38px;height:38px}
+.booklet-schedule .booklet-timeline{margin-top:4px}
+.booklet-finer .guest-guide-grid article{padding:7px 0}
+.booklet-finer .booklet-notes{gap:8px}
+.booklet-finer .booklet-notes article{padding-bottom:7px}
+.booklet-cover .booklet-monogram{width:clamp(78px,15dvh,124px);height:clamp(78px,15dvh,124px);font-size:clamp(45px,8dvh,69px);margin:0}
+.booklet-cover .booklet-monogram i{font-size:clamp(24px,4dvh,35px);margin-top:18px}
+.booklet-cover .booklet-couple>span{font-size:clamp(36px,6.8dvh,58px)}
+.booklet-cover .booklet-couple>em{font-size:24px}
+.booklet-cover .booklet-script{font-size:16px}
+.booklet-cover .booklet-primary{margin-top:2px}
+.booklet-cover .booklet-ornament{font-size:18px}
+.booklet-navigation{
+  position:relative;bottom:auto;margin:0 auto;box-shadow:0 3px 12px #493a2919;padding:4px;
+  width:min(100%,530px);gap:7px;background:#fffdf6e8
+}
+.booklet-navigation button{min-height:44px}
+.booklet-footnote{margin:0;line-height:1.3;font-size:10px}
+.booklet-side{
+  top:50%;transform:translateY(-50%);min-width:44px;width:44px;height:44px;min-height:44px;
+  display:grid;place-items:center;padding:0;line-height:1;background:#fffdf6dc;border:1px solid #a7b4a3;
+  box-shadow:0 2px 12px #56472b26;z-index:3;border-radius:50%;
+}
+.booklet-side-prev{left:calc(var(--book-gutter) - 22px)}
+.booklet-side-next{right:calc(var(--book-gutter) - 22px)}
+.booklet-side:focus-visible{outline-offset:2px}
+.booklet-turn-front,.booklet-turn-back{height:100%;min-height:0}
+.booklet-turn-front .booklet-page-content{scrollbar-width:none}
+.booklet-rsvp #guest-current-attendance,.booklet-rsvp #guest-rsvp-deadline-notice{padding:6px 9px;font-size:13px;line-height:1.35;border-radius:6px}
+.booklet-rsvp .guest-confirmation-choice{margin:0;padding:8px 10px}
+.booklet-rsvp .guest-confirmation-choice strong{font-size:13px;line-height:1.3}
+.booklet-rsvp .guest-confirmation-choice p{font-size:13px;line-height:1.35;margin:3px 0 0}
+.booklet-rsvp .guest-rsvp-form{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:7px;padding:10px
+}
+.booklet-rsvp .guest-rsvp-label,.booklet-rsvp .guest-rsvp-options,.booklet-rsvp #guest-details-rsvp-status{grid-column:1/-1}
+.booklet-rsvp .guest-rsvp-label{font-size:11px;letter-spacing:.5px}
+.booklet-rsvp .guest-rsvp-options{grid-template-columns:repeat(3,minmax(0,1fr));margin:0;gap:5px}
+.booklet-rsvp .guest-rsvp-options span{min-height:48px;padding:6px 4px;text-align:center;justify-items:center;font-size:13px;line-height:1.2;font-weight:600;border-radius:6px}
+.booklet-rsvp .guest-rsvp-seats{margin:0}
+.booklet-rsvp .guest-rsvp-seats>span{font-size:12px;margin-bottom:3px}
+.booklet-rsvp .guest-rsvp-seats select{min-height:44px;padding:5px 8px}
+.booklet-rsvp .guest-rsvp-form button{min-height:44px;font-size:14px;padding:6px;align-self:end}
+.booklet-rsvp .guest-rsvp-seats[hidden]+button{grid-column:1/-1}
+.booklet-rsvp #guest-details-rsvp-status{margin:0;font-size:13px;line-height:1.35}
+.booklet-closing .booklet-destinations{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:410px;gap:6px;margin-top:2px}
+.booklet-closing .booklet-destinations .booklet-primary,.booklet-closing .booklet-destinations button:last-child{grid-column:1/-1}
+.booklet-closing .booklet-destinations :is(a,button){padding:6px;font-size:13px;min-height:44px}
+@media(min-width:900px){
+  .booklet-stage:not(.is-spread){width:min(100%,calc((100dvh - 124px)*.83 + 96px))}
+  .booklet-stage.is-spread .booklet-page-content{padding-inline:clamp(28px,3vw,46px)}
+}
+@media(max-width:899px){
+  .booklet-shell{width:calc(100% - 10px);gap:4px;padding-top:4px}
+  .booklet-stage,.booklet-stage.is-spread{--book-gutter:22px;width:min(100%,590px);padding-block:10px}
+  .booklet-page-content{padding:clamp(20px,4.4dvh,35px) 27px 9px;gap:9px}
+  .booklet-cover .booklet-page-content,.booklet-closing .booklet-page-content{padding-inline:28px}
+  .booklet-page .booklet-photo{width:min(100%,190px,calc((100dvh - 120px)*.32))}
+  .booklet-page .booklet-photo-wide{width:min(100%,280px,calc((100dvh - 120px)*.54))}
+  .booklet-rsvp .guest-rsvp-form{padding:8px;gap:6px}
+  .booklet-rsvp .guest-rsvp-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .booklet-rsvp .guest-rsvp-options label:last-child{grid-column:1/-1}
+  .booklet-attire .guest-attire-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .booklet-footnote{display:none}
+  .booklet-shell{grid-template-rows:auto minmax(0,1fr) auto}
+  .invitation-booklet:before{filter:blur(8px);opacity:.45;background-size:auto,65vw auto,64vw auto}
+}
+@media(max-width:360px){
+  .booklet-page-content{padding-inline:25px}
+  .booklet-cover .booklet-page-content,.booklet-closing .booklet-page-content{padding-inline:24px}
+  .booklet-page .booklet-couple>span{font-size:36px}
+  .booklet-page h2{font-size:26px}
+  .booklet-rsvp .guest-rsvp-options span{font-size:13px}
+  .booklet-closing .booklet-destinations{grid-template-columns:1fr}
+  .booklet-rsvp .guest-rsvp-form{grid-template-columns:1fr}
+}
+@media(max-height:410px){
+  /* Very short landscape / magnified displays keep all content accessible. */
+  .invitation-booklet{overflow:auto}
+  .booklet-shell{height:auto;min-height:100dvh;grid-template-rows:auto 330px auto}
+  .booklet-footnote{display:none}
+  .booklet-stage,.booklet-stage.is-spread{width:min(100%,850px)!important}
+}

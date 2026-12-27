@@ -18,3 +18,26 @@ test("legacy links redirect and new links point to the booklet, with an explicit
  assert.match(js,/\.\/index\.html\?camera=1#camera\//);
  assert.doesNotMatch(js,/weddings\/main|private.*timeline/);
 });
+
+test("refined leaf animation has two inert faces and no duplicate media bindings",()=>{
+ assert.match(js,/booklet-turn-front/);assert.match(js,/booklet-turn-back/);
+ assert.match(js,/leaf\.inert=true/);
+ assert.match(js,/"data-media-slot","data-media-caption","data-book-src"/);
+ assert.match(js,/rect\.height>1600/);
+ assert.match(js,/reduceMotion\.addEventListener/);
+ assert.match(js,/setAttribute\("aria-current","page"\)/);
+ assert.match(html,/booklet-page-caption/);
+ assert.match(read("assets/guest-details.css"),/booklet-botanical\.svg/);
+ assert.match(read("assets/guest-details.css"),/booklet-turn-back\{[^}]*rotateY\(180deg\)/);
+});
+
+test("viewport fitting preserves readable scrollable content and compact controls",()=>{
+ const css=read("assets/guest-details.css");
+ assert.equal((html.match(/class="booklet-page-content"/g)||[]).length,8);
+ assert.match(css,/height:100dvh;margin:0 auto/);
+ assert.match(css,/\.booklet-page-content\{[\s\S]*?overflow:auto;overscroll-behavior:contain/);
+ assert.match(css,/top:50%;transform:translateY\(-50%\)/);
+ assert.match(css,/\.booklet-side-prev\{left:calc\(var\(--book-gutter\) - 22px\)\}/);
+ assert.match(css,/\.booklet-rsvp \.guest-rsvp-options\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(js,/copiedContent\.scrollTop=originalContent\.scrollTop/);
+});
