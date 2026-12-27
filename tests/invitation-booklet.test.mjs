@@ -41,3 +41,12 @@ test("viewport fitting preserves readable scrollable content and compact control
  assert.match(css,/\.booklet-rsvp \.guest-rsvp-options\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
  assert.match(js,/copiedContent\.scrollTop=originalContent\.scrollTop/);
 });
+
+test("overflow cues are local to each visible page and do not change page height",()=>{
+ assert.equal((html.match(/class="booklet-scroll-hint"/g)||[]).length,8);
+ assert.match(js,/content\.scrollHeight-content\.clientHeight-content\.scrollTop>3/);
+ assert.match(js,/hint\.hidden=!overflow\|\|!remaining/);
+ assert.match(js,/new MutationObserver\(scheduleOverflowCheck\)/);
+ assert.match(js,/new ResizeObserver\(scheduleOverflowCheck\)/);
+ assert.match(read("assets/guest-details.css"),/\.booklet-scroll-hint\{position:absolute/);
+});

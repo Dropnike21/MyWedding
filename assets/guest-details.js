@@ -29,6 +29,43 @@ const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)");
 let pageIndex=0,visiblePages=[0],bookReady=false,turningLeaf=null;
 const prevButtons=[document.getElementById("booklet-prev"),document.getElementById("booklet-side-prev")];
 const nextButtons=[document.getElementById("booklet-next"),document.getElementById("booklet-side-next")];
+// The fixed viewport never hides longer guest instructions. Indicate
+// remaining content only when a visible page actually needs scrolling.
+let overflowFrame=0;
+function updatePageOverflow(){
+  overflowFrame=0;
+  for(const page of pages){
+    if(page.hidden)continue;
+    const content=page.querySelector(".booklet-page-content");
+    const hint=page.querySelector(".booklet-scroll-hint");
+    if(!content||!hint)continue;
+    const overflow=content.scrollHeight-content.clientHeight>3;
+    const remaining=content.scrollHeight-content.clientHeight-content.scrollTop>3;
+    hint.hidden=!overflow||!remaining;
+    const title=page.getAttribute("aria-label")||"Invitation page";
+    const label=title+(overflow?". Scroll within this page to read all content.":" content");
+    if(content.getAttribute("aria-label")!==label)content.setAttribute("aria-label",label);
+  }
+}
+function scheduleOverflowCheck(){
+  if(!overflowFrame)overflowFrame=requestAnimationFrame(updatePageOverflow);
+}
+for(const page of pages){
+  const content=page.querySelector(".booklet-page-content");
+  if(!content)continue;
+  content.addEventListener("scroll",scheduleOverflowCheck,{passive:true});
+  content.addEventListener("load",scheduleOverflowCheck,true);
+  if(typeof MutationObserver==="function"){
+    const observer=new MutationObserver(scheduleOverflowCheck);
+    observer.observe(content,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","src","class","style"]});
+  }
+  if(typeof ResizeObserver==="function"){
+    const observer=new ResizeObserver(scheduleOverflowCheck);
+    observer.observe(content);
+  }
+}
+window.addEventListener("resize",scheduleOverflowCheck,{passive:true});
+document.fonts?.ready.then(scheduleOverflowCheck);
 function spreadFor(index){
   if(!wide.matches||index===0||index===pages.length-1)return [index];
   const first=index%2===1?index:index-1;
@@ -108,6 +145,7 @@ function showBookPage(index,{focus=true,animate=true}={}){
   document.getElementById("booklet-page-number").textContent=label+" / "+pages.length;
   document.getElementById("booklet-page-caption").textContent=shown.map(i=>pages[i].getAttribute("aria-label").split(": ").at(-1)).join(" · ");
   if(focus){pages[index].focus({preventScroll:true});}
+  scheduleOverflowCheck();
 }
 function stepBook(direction){
   showBookPage(direction>0?visiblePages.at(-1)+1:visiblePages[0]-1);
@@ -188,6 +226,9 @@ function configureConfirmation(){
   const mode=String(published.rsvpMode||"Both");
   messenger.hidden=!invitation||mode==="Website only";
   form.hidden=!invitation||mode==="Messenger only"||deadlinePassed(published.rsvpDeadline);
+  const replyInstructions=messenger.querySelector("p");
+  if(replyInstructions)replyInstructions.textContent=form.hidden?"Reply to your original Messenger invitation with your attendance and seat count.":"Or reply to your original Messenger invitation with your attendance and seat count.";
+  scheduleOverflowCheck();
   if(deadlineNotice){deadlineNotice.hidden=!invitation||!published.rsvpDeadline;deadlineNotice.textContent=deadlinePassed(published.rsvpDeadline)?"RSVP deadline has passed. Contact the couple directly if your plans change.":"Please respond by "+formatDate(published.rsvpDeadline)+" (Philippine time).";}
   const current=document.getElementById("guest-current-attendance");if(current)current.hidden=!invitation;
 }

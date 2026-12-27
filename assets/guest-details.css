@@ -392,3 +392,10 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:rad
   .booklet-footnote{display:none}
   .booklet-stage,.booklet-stage.is-spread{width:min(100%,850px)!important}
 }
+
+/* A quiet, conditional cue in the folio, outside the scrollable leaf.
+   It uses no extra row and does not change the book's measured geometry. */
+.booklet-page .booklet-folio{position:relative;min-width:0}
+.booklet-scroll-hint{position:absolute;right:10px;top:5px;font:600 10px/1.2 system-ui,sans-serif;letter-spacing:0;color:#566b58;white-space:nowrap}
+.booklet-scroll-hint[hidden]{display:none!important}
+@media(max-width:360px){.booklet-scroll-hint{right:6px;font-size:9px}}
