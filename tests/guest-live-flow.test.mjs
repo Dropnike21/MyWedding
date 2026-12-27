@@ -119,3 +119,27 @@ test("personalized landing prioritizes wedding details and keeps camera code col
  assert.doesNotMatch(landing,/<details[^>]*\sopen(?:\s|>)/);
  assert.match(guest,/response\.data\?\.confirmedSeats/);
 });
+
+test("Messenger message highlights the current private code for new and existing invitations",()=>{
+  const start=planner.indexOf("const invitationMessage=(guest,link,code)=>{");
+  const end=planner.indexOf("const copyText=",start);
+  assert.ok(start>=0&&end>start);
+  const create=new Function("db","dateLabel",planner.slice(start,end)+"return invitationMessage;");
+  for(const mode of ["Both","Website only","Messenger only"]){
+    const format=create({settings:{rsvpMode:mode,date:"2027-02-23",rsvpDeadline:"2027-02-01",ceremony:"Wedding",venue:"Example Venue",city:"Example City"}},value=>value);
+    const link="https://example.test/MyWedding/guest-details.html#ABCDEFGH";
+    const message=format({name:"Sample Guest",seats:3},link,"ABCDEFGH");
+    assert.match(message,/YOUR INVITATION CODE\nABCD-EFGH\nPlease save this code/);
+    assert.ok(message.indexOf("ABCD-EFGH")<message.indexOf(link));
+    assert.match(message,/Please keep your invitation code and link private/);
+    assert.match(message,/Seats reserved: 3/);
+    assert.match(message,/RSVP by: 2027-02-01/);
+    assert.ok(message.includes(link));
+    if(mode==="Website only")assert.match(message,/confirm your attendance on the invitation page/);
+    if(mode==="Messenger only")assert.match(message,/reply to this Messenger conversation/);
+    if(mode==="Both")assert.match(message,/or simply reply here in Messenger/);
+    assert.match(format({name:"Other Guest",seats:1},"https://example.test/MyWedding/guest-details.html#JKLMNPQR","JKLMNPQR"),/YOUR INVITATION CODE\nJKLM-NPQR/);
+  }
+  assert.match(planner,/invitationMessage\(guest,issuedInvitationLink,code\)/);
+  assert.match(planner,/invitationMessage\(guest,link,item.code\)/);
+});
