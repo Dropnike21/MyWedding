@@ -399,3 +399,11 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:rad
 .booklet-scroll-hint{position:absolute;right:10px;top:5px;font:600 10px/1.2 system-ui,sans-serif;letter-spacing:0;color:#566b58;white-space:nowrap}
 .booklet-scroll-hint[hidden]{display:none!important}
 @media(max-width:360px){.booklet-scroll-hint{right:6px;font-size:9px}}
+
+/* Fallback when a guest opens the booklet without a retained private link. */
+.booklet-code-entry{display:grid;gap:8px;width:min(100%,260px);text-align:left}
+.booklet-code-entry label{font:600 13px/1.4 system-ui,sans-serif}
+.booklet-code-entry input{width:100%;min-height:44px;border:1px solid #a7b4a3;border-radius:6px;padding:8px 12px;font:16px system-ui,sans-serif;background:#fffdf6;color:#405b4e}
+.booklet-code-entry .booklet-primary{width:100%;min-width:0}
+#booklet-code-error{font-size:12px;color:#8a302d}
+#booklet-code-error:empty{display:none}

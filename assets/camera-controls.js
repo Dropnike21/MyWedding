@@ -1225,9 +1225,17 @@ const mobilePerformance=window.matchMedia("(pointer: coarse)").matches||
     } finally {
       camera.capturing=false;
       camera.take.disabled=cameraRemaining()<=0;
+      const note=document.getElementById("camera-invitation-return-status");
+      if(note&&note.textContent.includes("captured and saved"))note.textContent="";
     }
   }
 
+  document.addEventListener("wedding:invitation-return-request",event=>{
+    if(!camera.capturing)return;
+    event.preventDefault();
+    const note=document.getElementById("camera-invitation-return-status");
+    if(note)note.textContent="Please wait until the photo is captured and saved.";
+  });
   camera.start?.addEventListener("click",()=>startCamera());
   camera.take?.addEventListener("click",capturePhoto);
   camera.flip?.addEventListener("click",switchCamera);

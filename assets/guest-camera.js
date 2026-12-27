@@ -89,6 +89,7 @@ function invitationHandoffUrl(code, current = window.location.href) {
 function showBrowserHandoff(code = "") {
   if (!browserHandoffRequired) return false;
   handoffCode = CODE_PATTERN.test(code) ? code : "";
+  if(handoffCode)window.WeddingInvitationReturn?.candidate(handoffCode);
   // Keep the private code in the current fragment for the native app menu.
   // This also supports guests who entered their code manually.
   history.replaceState(null,"",invitationHandoffUrl(handoffCode));
@@ -115,7 +116,10 @@ handoffDialog?.addEventListener("close", () => {
   handoffReturnFocus?.focus?.();
   handoffReturnFocus = null;
 });
-handoffClose?.addEventListener("click",closeBrowserHandoff);
+handoffClose?.addEventListener("click",()=>{
+  if(window.WeddingInvitationReturn)window.WeddingInvitationReturn.open();
+  else closeBrowserHandoff();
+});
 handoffCopy?.addEventListener("click",async()=>{
   const link = invitationHandoffUrl(handoffCode);
   try {
@@ -291,9 +295,19 @@ function queueCapturedPhoto(detail) {
   photoUploadQueue = photoUploadQueue
     .catch(() => {})
     .then(() => uploadCapturedPhoto(detail, session))
-    .finally(()=>{queuedPhotoCount=Math.max(0,queuedPhotoCount-1);});
+    .finally(()=>{queuedPhotoCount=Math.max(0,queuedPhotoCount-1);if(!queuedPhotoCount){const note=document.getElementById("camera-invitation-return-status");if(note)note.textContent="";}});
   return photoUploadQueue;
 }
+
+document.addEventListener("wedding:invitation-return-request",event=>{
+  if(!queuedPhotoCount&&!verificationInProgress)return;
+  event.preventDefault();
+  const note=document.getElementById("camera-invitation-return-status");
+  const message=queuedPhotoCount?"Please wait until your photos finish saving.":"Please wait until invitation verification finishes.";
+  if(note)note.textContent=message;
+  if(!cameraSession.hidden&&cameraMessage)cameraMessage.textContent=message;
+  else show(message);
+});
 
 function show(message, state = "") {
   feedback.textContent = message;
@@ -608,6 +622,7 @@ landingRsvpForm?.addEventListener("submit",async event=>{
 function showInvitationLanding(code) {
   if (!CODE_PATTERN.test(code) || !invitationLanding) return;
   pendingLinkCode=code;
+  window.WeddingInvitationReturn?.candidate(code);
   input.value=formatted(code);
   landingCode.textContent=formatted(code);
   if(landingDetailsLink){landingDetailsLink.href="./guest-details.html#"+code;landingDetailsLink.hidden=true;}
@@ -631,6 +646,7 @@ function showInvitationLanding(code) {
     .then(()=>callGuestFunction("getInvitationDetails")({code}))
     .then(response=>{
       if(pendingLinkCode!==code)return;
+      window.WeddingInvitationReturn?.remember(code);
       const recipient=document.getElementById("guest-invitation-recipient");
       if(recipient && response.data?.partyLabel)
         recipient.textContent="For "+response.data.partyLabel;
@@ -742,6 +758,7 @@ async function verifyCode(code, { fromLink = false, switching = false } = {}) {
 
   try {
     const verified = await redeem(code);
+    window.WeddingInvitationReturn?.remember(code);
     if (!verified.cameraOpen) {
       const open = verified.openAt ? new Date(verified.openAt) : null;
       const when = open && !Number.isNaN(open.getTime())
@@ -782,6 +799,7 @@ async function verifyCode(code, { fromLink = false, switching = false } = {}) {
     verificationInProgress = false;
     if (verifyLoader) window.WeddingUI?.end(verifyLoader);
     if (switchSubmit) switchSubmit.disabled = false;
+    if(!queuedPhotoCount){const note=document.getElementById("camera-invitation-return-status");if(note)note.textContent="";}
   }
 }
 
