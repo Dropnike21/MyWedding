@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="theme-color" content="#f7f2e8" />
   <title>Wedding invitation · Angela & Joseph</title>
-  <link rel="stylesheet" href="./assets/guest-details.css?v=20261227-booklet4" />
+  <link rel="stylesheet" href="./assets/guest-details.css?v=20261227-return1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-visual1" />
   <link rel="stylesheet" href="./assets/guest-experience.css?v=20261227-guide2" />
   <meta name="robots" content="noindex, nofollow" />
@@ -41,6 +41,7 @@
           <p class="booklet-date" id="booklet-cover-date">Date to be confirmed</p>
           <p class="booklet-script">A day to remember, together.</p>
           <button class="booklet-primary" id="booklet-open" type="button" hidden>Open invitation <span aria-hidden="true">→</span></button>
+          <form class="booklet-code-entry" id="booklet-code-entry" hidden><label for="booklet-code-input">Enter your invitation code</label><input id="booklet-code-input" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" required aria-describedby="booklet-code-error" /><button class="booklet-primary" type="submit">Open invitation →</button><p id="booklet-code-error" role="status"></p></form>
           </div>
           <span class="booklet-folio">01<span class="booklet-scroll-hint" aria-hidden="true" hidden>↓ Scroll for more</span></span>
         </section>
@@ -155,6 +156,7 @@
     </nav>
     <p class="booklet-footnote">Made with love · A &amp; J</p>
   </main>
-  <script type="module" src="./assets/guest-details.js?v=20261227-booklet4"></script>
+  <script src="./assets/invitation-return.js?v=20261227-return1"></script>
+  <script type="module" src="./assets/guest-details.js?v=20261227-return1"></script>
 </body>
 </html>

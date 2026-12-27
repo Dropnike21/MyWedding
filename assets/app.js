@@ -83,7 +83,7 @@
     return cameraControlsPromise;
   }
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-controls1":file==="planner.js"?"20261227-booklet1":file==="guest-camera.js"?"20261227-booklet1":file==="wedding-media.js"?"20261227-media1":BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-return1":file==="planner.js"?"20261227-booklet1":file==="guest-camera.js"?"20261227-return1":file==="wedding-media.js"?"20261227-media1":BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -799,6 +799,7 @@
       location.replace(new URL("./guest-details.html#"+invitationMatch[1].toUpperCase(),location.href).href);
       return;
     }
+    if(invitationMatch)window.WeddingInvitationReturn?.candidate(invitationMatch[1].toUpperCase());
     const requested = next.startsWith("camera/") ? "camera" : next;
     const view = views.has(requested) ? requested : "home";
 
@@ -833,11 +834,24 @@
     else location.hash = "#" + view;
   }
 
+  function openGuestDestination(view){
+    if(view==="camera"&&window.WeddingInvitationReturn?.get()){
+      window.WeddingInvitationReturn.open();
+      return;
+    }
+    navigate(view);
+  }
   document.querySelectorAll("[data-view]").forEach(button => {
-    button.addEventListener("click", () => navigate(button.dataset.view));
+    button.addEventListener("click", () => openGuestDestination(button.dataset.view));
   });
   document.querySelectorAll("[data-go]").forEach(button => {
-    button.addEventListener("click", () => navigate(button.dataset.go));
+    button.addEventListener("click", () => openGuestDestination(button.dataset.go));
+  });
+  document.querySelectorAll("[data-return-invitation]").forEach(button=>{
+    button.addEventListener("click",()=>{
+      if(window.WeddingInvitationReturn)window.WeddingInvitationReturn.open();
+      else location.assign(new URL("./guest-details.html",location.href).href);
+    });
   });
 
   window.addEventListener("hashchange", () => switchView(location.hash.slice(1)));

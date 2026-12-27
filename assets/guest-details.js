@@ -6,6 +6,15 @@ import {startMedia} from "./wedding-media.js?v=20261227-media1";
 const CODE_PATTERN=/^[A-HJ-NP-Z2-9]{8}$/;
 const normalize=value=>String(value||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,8);
 const code=normalize(location.hash.slice(1));
+if(CODE_PATTERN.test(code))window.WeddingInvitationReturn?.candidate(code);
+const codeEntry=document.getElementById("booklet-code-entry");
+codeEntry?.addEventListener("submit",event=>{
+  event.preventDefault();
+  const value=normalize(document.getElementById("booklet-code-input").value);
+  if(!CODE_PATTERN.test(value)){document.getElementById("booklet-code-error").textContent="Enter all eight characters from your invitation.";return;}
+  history.replaceState(null,"",location.pathname+location.search+"#"+value);
+  location.reload();
+});
 const party=document.getElementById("guest-details-party");
 const status=document.getElementById("guest-details-status");
 const seatsNode=document.getElementById("details-seats");
@@ -285,7 +294,8 @@ async function guestUser(){
 }
 async function loadInvitation(){
   if(!CODE_PATTERN.test(code)){
-    status.textContent="This guest-details link is invalid.";
+    status.textContent="Enter the private code from your invitation to open your booklet.";
+    if(codeEntry)codeEntry.hidden=false;
     form.hidden=true;messenger.hidden=true;
     return;
   }
@@ -293,6 +303,8 @@ async function loadInvitation(){
   await guestUser();
   const response=await callGuestFunction("getInvitationDetails")({code});
   invitation=response.data||{};
+  window.WeddingInvitationReturn?.remember(code);
+  if(codeEntry)codeEntry.hidden=true;
   cameraLink.hidden=false;
   renderInvitation();
   configureConfirmation();
@@ -343,6 +355,8 @@ startPublicWedding().catch(error=>console.warn("Could not load public wedding de
 loadInvitation().catch(error=>{
   console.error(error);
   invitation=null;
+  if(String(error?.code||"").includes("permission-denied"))window.WeddingInvitationReturn?.clearIf(code);
+  if(codeEntry)codeEntry.hidden=false;
   if(guideNav)guideNav.hidden=true;
   configureConfirmation();
   status.textContent="We couldn't verify this private invitation. Please reopen the original invitation link.";

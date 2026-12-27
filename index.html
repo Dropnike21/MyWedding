@@ -21,8 +21,9 @@
   <link rel="stylesheet" href="./assets/guest-invitation.css?v=20261119-invitecopy1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-wedding5" />
   <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-nav2" />
-  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261227-guide2" />
-  <script src="./assets/app.js?v=20261225-visual1-media1-booklet1" defer></script>
+  <link rel="stylesheet" href="./assets/guest-experience.css?v=20261227-return1" />
+  <script src="./assets/invitation-return.js?v=20261227-return1" defer></script>
+  <script src="./assets/app.js?v=20261225-visual1-media1-return1" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -246,6 +247,7 @@
 
     <section class="view" id="view-camera" aria-labelledby="camera-heading" hidden>
       <div class="camera-gate-wrap" id="camera-gate-wrap">
+        <div class="camera-return-bar"><button type="button" class="button outlined camera-gate-return" data-return-invitation>← Back to invitation</button></div>
         <section class="guest-invitation-landing" id="guest-invitation-landing" hidden aria-labelledby="guest-invitation-title">
           <div class="guest-invite-card guest-welcome-card">
             <div class="guest-welcome-hero">
@@ -323,6 +325,7 @@
       <section class="camera-session" id="camera-session" hidden aria-label="Wedding camera">
         <div class="camera-preview camera-live-stage" id="camera-preview">
           <div class="camera-watermark" aria-hidden="true"><strong>A&amp;J</strong><span>WEDDING CAM</span></div>
+          <div class="camera-return-overlay"><button type="button" id="camera-invitation-return" data-return-invitation>← Invitation</button><span id="camera-invitation-return-status" role="status" aria-live="polite"></span></div>
 
           <div class="camera-idle" id="camera-idle">
             <div class="camera-star">✳</div>
