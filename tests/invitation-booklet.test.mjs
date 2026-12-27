@@ -18,3 +18,15 @@ test("legacy links redirect and new links point to the booklet, with an explicit
  assert.match(js,/\.\/index\.html\?camera=1#camera\//);
  assert.doesNotMatch(js,/weddings\/main|private.*timeline/);
 });
+
+test("refined leaf animation has two inert faces and no duplicate media bindings",()=>{
+ assert.match(js,/booklet-turn-front/);assert.match(js,/booklet-turn-back/);
+ assert.match(js,/leaf\.inert=true/);
+ assert.match(js,/"data-media-slot","data-media-caption","data-book-src"/);
+ assert.match(js,/rect\.height>1600/);
+ assert.match(js,/reduceMotion\.addEventListener/);
+ assert.match(js,/setAttribute\("aria-current","page"\)/);
+ assert.match(html,/booklet-page-caption/);
+ assert.match(read("assets/guest-details.css"),/booklet-botanical\.svg/);
+ assert.match(read("assets/guest-details.css"),/booklet-turn-back\{[^}]*rotateY\(180deg\)/);
+});

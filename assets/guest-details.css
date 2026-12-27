@@ -141,3 +141,106 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:rad
 .booklet-top{position:sticky;top:0;z-index:8;background:#e8e5dff5;padding:4px 0;box-shadow:0 4px 10px #e8e5dfb0}
 .booklet-stage{scroll-margin-top:70px}
 .booklet-page .guest-attire-grid img{width:100%;max-height:280px;object-fit:contain}
+
+/* Refined stationery: an embossed cover, a stitched spine and different
+   compositions for each leaf. All decorative artwork is bundled locally. */
+.invitation-booklet{background:#e7e5df;--book-paper:#fffdf6;--book-rose:#875e59;--book-green:#405b4e}
+.booklet-shell{max-width:1190px}
+.booklet-top{background:#e7e5dff5}
+.booklet-stage{perspective:1800px}
+.booklet-spread{border-radius:3px 5px 5px 3px;box-shadow:0 15px 34px #493a2929,0 3px 0 #cbbfaa,0 6px 0 #e6dece,0 9px 0 #d6cbb9}
+.booklet-page{isolation:isolate;background-image:linear-gradient(112deg,#fffef9,#fcf8ef);background-size:100%;border-color:#e1d7c5;padding-top:76px;gap:15px}
+.booklet-page:before,.booklet-page:after{content:"";position:absolute;pointer-events:none;z-index:-1;width:var(--floral-size,146px);height:var(--floral-size,146px);background:url("./booklet-botanical.svg") center/contain no-repeat}
+.booklet-page:before{top:0;left:0}
+.booklet-page:after{bottom:0;right:0;transform:rotate(180deg)}
+.booklet-cover{--floral-size:210px;background-image:linear-gradient(135deg,#fffdf5,#f8f2e5);outline:1px solid #c7b391;outline-offset:-13px;box-shadow:inset 4px 0 8px #87724c19}
+.booklet-cover:before,.booklet-cover:after{opacity:.91}
+.booklet-monogram{position:relative;display:flex;align-items:center;justify-content:center;width:138px;height:138px;margin:0 auto 6px;border:1px solid #bba785;border-radius:50%;font-size:76px;letter-spacing:-12px;padding:0 10px 4px 0;color:#526b58;text-shadow:0 1px #fff,0 -1px #8b9b8a}
+.booklet-monogram:before{content:"";position:absolute;inset:6px;border:1px solid #e0d2b7;border-radius:50%;pointer-events:none}
+.booklet-monogram i{font-size:38px;letter-spacing:-4px;z-index:1;color:#946a5c;margin:24px -6px 0}
+.booklet-couple{display:grid;justify-items:center;gap:0;line-height:.98!important}
+.booklet-couple>span{font-size:clamp(40px,8vw,62px);letter-spacing:-1.5px}
+.booklet-couple>em{font-size:28px;font-weight:400;line-height:1.05;margin:3px 0}
+.booklet-ornament{display:flex;align-items:center;gap:12px;color:#a48d65;font-size:23px;line-height:1}
+.booklet-ornament span{display:block;width:45px;height:1px;background:#cdbb9f}
+.booklet-cover .booklet-script{font-size:17px}
+.booklet-cover .booklet-folio{margin-top:0}
+.booklet-kicker{letter-spacing:2px;font-size:10px;color:#657165}
+.booklet-page h2{font-size:clamp(32px,5vw,43px);font-weight:400}
+.booklet-welcome{--floral-size:122px;background-image:linear-gradient(145deg,#fffdf7,#f9eee8)}
+.booklet-welcome .booklet-photo{width:min(100%,236px);aspect-ratio:4/5;border:7px solid #fffef9;border-radius:48% 48% 3px 3px / 35% 35% 3px 3px}
+.booklet-welcome .booklet-guest-name{font-size:27px;line-height:1.2}
+.booklet-reserved{background:#f4e9df;border-color:#ddc9b6;color:#42584c;border-radius:2px}
+.booklet-celebration{--floral-size:110px}
+.booklet-celebration .booklet-photo-wide{width:100%;max-width:340px;border-radius:2px;border:5px solid #fff;box-shadow:0 2px 8px #604c3422}
+.booklet-celebration .guest-details-summary article{background:transparent;border:0;border-bottom:1px solid #ddcfbb;border-radius:0;text-align:center;padding:10px 5px}
+.booklet-celebration .guest-details-summary span{font-size:10px;letter-spacing:1.3px}
+.booklet-celebration .guest-details-summary strong{font:normal 17px/1.3 Georgia,serif}
+.booklet-attire{--floral-size:122px;background-image:linear-gradient(145deg,#fffdf7,#f2f5ec)}
+.booklet-attire .guest-visual-guide{margin:0;padding:10px;background:transparent;border:0;text-align:center}
+.booklet-attire .guest-visual-heading small{display:none}
+.booklet-attire .guest-visual-heading h3{font-size:19px}
+.booklet-attire .guest-visual-heading p{font-size:13px;line-height:1.4}
+.booklet-attire .guest-attire-grid{margin-top:12px;gap:9px}
+.booklet-attire .guest-attire-grid img{border-radius:3px;border:1px solid #ddd7c7;background:#fffdf6}
+.booklet-attire .wedding-palette-grid{margin:10px auto 0;justify-content:center}
+.booklet-attire .wedding-swatch>span{height:48px;border-radius:50%;width:48px;margin:0 auto}
+.booklet-schedule{--floral-size:125px;background-image:linear-gradient(160deg,#fffdf6,#f6efe1)}
+.booklet-schedule .booklet-timeline{margin-top:13px;position:relative;gap:8px}
+.booklet-timeline article{border-bottom:0;padding:13px 0;position:relative}
+.booklet-timeline article:not(:last-child):after{content:"";position:absolute;top:56px;bottom:-16px;left:23px;width:1px;background:#a9b8a3}
+.booklet-timeline article>.booklet-timeline-icon{width:47px;height:47px;border:1px solid #bdc9b6;background:#edf1e7}
+.booklet-timeline-icon svg{width:32px;height:32px;stroke:#587361;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.booklet-schedule .booklet-note{font-style:italic}
+.booklet-finer{--floral-size:104px}
+.booklet-finer .guest-guide-grid{grid-template-columns:1fr;gap:0}
+.booklet-finer .guest-guide-grid article{border:0;border-bottom:1px solid #e2d9ca;border-radius:0;background:transparent;padding:11px 0}
+.booklet-finer .booklet-notes article{padding:0 0 12px}
+.booklet-finer .booklet-notes h3{font-size:20px;color:#5a6c5d}
+.booklet-rsvp{--floral-size:118px;background-image:linear-gradient(155deg,#fffdf7,#f8f0e9)}
+.booklet-rsvp .guest-rsvp-form,.booklet-rsvp .guest-confirmation-choice{background:#ffffffa6;border-color:#ddd1bf;border-radius:8px;padding:13px}
+.booklet-rsvp .guest-rsvp-options span{font-weight:600;border-color:#d3d8ce}
+.booklet-rsvp .guest-rsvp-options input:checked+span{background:#edf2e7;border-color:#6e8a72}
+.booklet-closing{--floral-size:176px;background-image:linear-gradient(145deg,#fffdf7,#f7ece8);outline:1px solid #dccab1;outline-offset:-12px}
+.booklet-closing-seal{font:34px/1 Georgia,serif;color:#536b58;border-bottom:1px solid #bea887;padding:0 15px 9px}
+.booklet-closing-seal i{color:#946a5c;font-size:23px}
+.booklet-destinations{gap:7px}
+.booklet-primary,.booklet-secondary{border-radius:5px}
+.booklet-primary{background:#405b4e}
+.booklet-secondary{background:#fffdf6d9}
+.booklet-contents nav{max-height:calc(100dvh - 90px);overflow:auto}
+.booklet-contents nav button[aria-current=page]{background:#edf1e9;color:#304b42;box-shadow:inset 3px 0 #708973}
+.booklet-navigation{position:sticky;bottom:max(8px,env(safe-area-inset-bottom));z-index:6;width:min(100%,560px);padding:7px;background:#f9f6eef5;border:1px solid #d9d0bf;border-radius:9px;box-shadow:0 5px 16px #493a2926}
+.booklet-navigation-label{display:grid;gap:3px;text-align:center;min-width:0}
+#booklet-page-caption{font:11px/1.25 system-ui,sans-serif;max-width:135px;color:#657165;overflow-wrap:anywhere}
+.booklet-side{min-width:44px;width:44px;height:44px;background:#fffdf6d9}
+.booklet-turn-leaf{overflow:visible;backface-visibility:visible;transform-style:preserve-3d;will-change:transform,opacity}
+.booklet-turn-front,.booklet-turn-back{position:absolute!important;inset:0;width:100%;height:100%;min-height:0;overflow:hidden;backface-visibility:hidden;box-shadow:0 3px 20px #4d392533}
+.booklet-turn-front:after{filter:brightness(.98)}
+.booklet-turn-back{display:grid;place-items:center;transform:rotateY(180deg);border:1px solid #d8c8b0;background:linear-gradient(90deg,#cabcaa55,transparent 9%,#fffdf7 45%,#e5d8c333 88%,#a795793d),url("./booklet-botanical.svg") top left/125px no-repeat,#fffaf0;color:#a9987d;font:30px Georgia,serif}
+@media(min-width:900px){
+ .booklet-stage{max-width:670px;margin-inline:auto;padding-inline:52px}
+ .booklet-stage.is-spread{max-width:none}
+ .booklet-spread.is-spread .booklet-page:nth-child(even){box-shadow:inset -16px 0 16px -14px #6b563e,inset -2px 0 #c5b49c}
+ .booklet-spread.is-spread .booklet-page:nth-child(odd){box-shadow:inset 16px 0 16px -14px #6b563e,inset 2px 0 #c5b49c}
+}
+@media(max-width:899px){
+ .booklet-page{--floral-size:105px;padding-top:62px}
+ .booklet-cover{--floral-size:160px;min-height:575px;gap:11px;padding:54px 44px 31px}
+ .booklet-monogram{width:106px;height:106px;font-size:59px}
+ .booklet-monogram i{font-size:29px;margin-top:19px}
+ .booklet-cover .booklet-primary{margin-top:5px}
+ .booklet-cover .booklet-couple>span{font-size:44px}
+ .booklet-closing{--floral-size:128px}
+ .booklet-side{border-radius:50%}
+ .booklet-navigation{width:min(100%,560px);gap:5px;padding:5px}
+ #booklet-page-caption{max-width:105px;font-size:10px}
+}
+@media(max-width:360px){
+ .booklet-cover{padding-inline:43px}
+ .booklet-page{padding-inline:43px}
+ .booklet-cover .booklet-couple>span{font-size:40px}
+ .booklet-navigation button{padding-inline:6px}
+ #booklet-page-caption{max-width:74px}
+}
+@media(prefers-reduced-motion:reduce){.booklet-turn-leaf{display:none!important}}

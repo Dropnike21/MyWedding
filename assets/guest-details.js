@@ -35,27 +35,44 @@ function spreadFor(index){
   return [first,first+1];
 }
 function discardTurn(){
-  turningLeaf?.remove();
-  turningLeaf=null;
+  if(turningLeaf){
+    turningLeaf.getAnimations?.().forEach(animation=>animation.cancel());
+    turningLeaf.remove();
+    turningLeaf=null;
+  }
 }
 function turnLeaf(direction){
   discardTurn();
   if(reduceMotion.matches||typeof stage.animate!=="function")return;
-  // Animate a temporary, noninteractive copy of the departing paper leaf.
-  // The real form is never cloned into an interactive state.
+  // One temporary two-sided paper leaf, never an interactive copy of RSVP.
   const old=pages[direction>0?visiblePages.at(-1):visiblePages[0]];
   if(!old)return;
   const rect=old.getBoundingClientRect(),parent=stage.getBoundingClientRect();
-  if(!rect.width||!rect.height)return;
-  const leaf=old.cloneNode(true);
-  leaf.removeAttribute("id");leaf.removeAttribute("data-book-page");
+  // Very long content is better changed instantly than rasterized.
+  if(!rect.width||!rect.height||rect.height>1600)return;
+  const leaf=document.createElement("div");
+  leaf.className="booklet-turn-leaf";
   leaf.setAttribute("aria-hidden","true");leaf.inert=true;
-  leaf.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
-  leaf.querySelectorAll("input,select,textarea,button,a").forEach(el=>{el.removeAttribute("name");el.removeAttribute("href");el.setAttribute("tabindex","-1");if("disabled" in el)el.disabled=true;});
-  leaf.classList.add("booklet-turn-leaf");
+  const front=old.cloneNode(true);
+  for(const el of [front,...front.querySelectorAll("*")]){
+    for(const attr of ["id","data-book-page","data-media-slot","data-media-caption","data-book-src","data-guide-section","name","href","for","aria-labelledby","aria-describedby"])el.removeAttribute(attr);
+    if(el.matches("input,select,textarea,button,a,summary")){el.setAttribute("tabindex","-1");if("disabled" in el)el.disabled=true;}
+  }
+  front.classList.add("booklet-turn-front");
+  const back=document.createElement("div");
+  back.className="booklet-turn-back";
+  back.textContent="A & J";
+  leaf.append(front,back);
   Object.assign(leaf.style,{left:(rect.left-parent.left)+"px",top:(rect.top-parent.top)+"px",width:rect.width+"px",height:rect.height+"px",transformOrigin:direction>0?"left center":"right center"});
   stage.append(leaf);turningLeaf=leaf;
-  const animation=leaf.animate([{transform:"perspective(1400px) rotateY(0deg)",boxShadow:"0 0 8px #4d39251a"},{transform:"perspective(1400px) rotateY("+(-direction*75)+"deg)",boxShadow:"12px 8px 28px #4d39254d",offset:.65},{transform:"perspective(1400px) rotateY("+(-direction*110)+"deg)",opacity:0}],{duration:520,easing:"cubic-bezier(.35,.02,.3,1)",fill:"forwards"});
+  const angle=degrees=>"rotateY("+(-direction*degrees)+"deg)";
+  const animation=leaf.animate([
+    {transform:angle(0),opacity:1},
+    {transform:angle(42),opacity:1,offset:.3},
+    {transform:angle(92),opacity:1,offset:.57},
+    {transform:angle(160),opacity:.95,offset:.86},
+    {transform:angle(178),opacity:0}
+  ],{duration:660,easing:"cubic-bezier(.35,.08,.28,1)",fill:"forwards"});
   animation.finished.catch(()=>{}).finally(()=>{leaf.remove();if(turningLeaf===leaf)turningLeaf=null;});
 }
 function showBookPage(index,{focus=true,animate=true}={}){
@@ -79,10 +96,13 @@ function showBookPage(index,{focus=true,animate=true}={}){
     }
   });
   spread.classList.toggle("is-spread",shown.length===2);
+  stage.classList.toggle("is-spread",shown.length===2);
+  guideNav.querySelectorAll("[data-guide-section]").forEach(button=>{if(shown.some(i=>pages[i].id===button.dataset.guideSection))button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");});
   prevButtons.forEach(btn=>{btn.disabled=shown[0]===0;});
   nextButtons.forEach(btn=>{btn.disabled=shown.at(-1)===pages.length-1;});
   const label=shown.length===2?(shown[0]+1)+"–"+(shown[1]+1):String(shown[0]+1);
   document.getElementById("booklet-page-number").textContent=label+" / "+pages.length;
+  document.getElementById("booklet-page-caption").textContent=shown.map(i=>pages[i].getAttribute("aria-label").split(": ").at(-1)).join(" · ");
   if(focus){pages[index].focus({preventScroll:true});if(changed)stage.scrollIntoView({block:"start",behavior:"instant"});}
 }
 function stepBook(direction){
@@ -99,6 +119,8 @@ document.addEventListener("click",event=>{
   contents.open=false;showBookPage(index);
 });
 wide.addEventListener("change",()=>showBookPage(pageIndex,{focus:false,animate:false}));
+reduceMotion.addEventListener("change",()=>{if(reduceMotion.matches)discardTurn();});
+window.addEventListener("pagehide",discardTurn);
 document.addEventListener("keydown",event=>{
   if(!bookReady||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.target.closest("input,select,textarea,button,a,summary,[contenteditable]"))return;
   if(event.key==="ArrowRight"||event.key==="ArrowLeft"){event.preventDefault();stepBook(event.key==="ArrowRight"?1:-1);}

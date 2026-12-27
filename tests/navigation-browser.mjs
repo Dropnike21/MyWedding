@@ -1,5 +1,5 @@
 import {createServer} from "node:http";
-import {readFile} from "node:fs/promises";
+import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname,sep} from "node:path";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
@@ -128,6 +128,7 @@ try{
   await page.close();
  }
  // Verify the guest booklet with a synthetic invitation and server response.
+ if(process.env.BOOKLET_SCREENSHOTS)await mkdir(process.env.BOOKLET_SCREENSHOTS,{recursive:true});
  const guideCode=(await readFile(resolve(root,"assets/guest-details.js"),"utf8")).replace(/^import .*$/gm,"").replace("let authApi=null;","let authApi={setPersistence:async()=>{},browserLocalPersistence:{},signInAnonymously:async()=>{}};");
  for(const width of [320,390,768,1024,1440]){
   const page=await browser.newPage({viewport:{width,height:720},reducedMotion:"reduce"});
@@ -150,6 +151,7 @@ try{
   assert.ok(await page.locator("#booklet-prev").isDisabled());
   assert.equal(await page.locator("#guest-details-rsvp-form").isVisible(),false);
   assert.equal(await page.locator("#book-welcome img").getAttribute("src"),null);
+  if(process.env.BOOKLET_SCREENSHOTS&&[390,1440].includes(width))await page.screenshot({path:resolve(process.env.BOOKLET_SCREENSHOTS,`${width}-cover.png`),fullPage:true,animations:"disabled"});
   await page.locator("#booklet-open").click();
   assert.ok(await page.locator("#book-welcome").isVisible());
   assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"2–3 / 8":"2 / 8");
@@ -157,6 +159,8 @@ try{
   assert.equal(await page.locator("#booklet-reserved-seats").textContent(),"3 seats");
   assert.ok(await page.locator("#book-welcome img").getAttribute("src"));
   assert.equal(await page.locator("#guest-essentials-section").isVisible(),width>=900);
+  await page.locator("#book-welcome img").evaluate(img=>img.decode());
+  if(process.env.BOOKLET_SCREENSHOTS&&[390,1440].includes(width))await page.screenshot({path:resolve(process.env.BOOKLET_SCREENSHOTS,`${width}-welcome.png`),fullPage:true,animations:"disabled"});
   await page.locator("#booklet-next").click();
   assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"4–5 / 8":"3 / 8");
   await page.locator("#booklet-prev").click();
@@ -164,6 +168,8 @@ try{
   await page.locator("#booklet-contents summary").click();
   await page.locator('#guest-guide-nav [data-guide-section="guest-rsvp-section"]').click();
   assert.ok(await page.locator("#guest-details-rsvp-form").isVisible());
+  assert.equal(await page.locator('#guest-guide-nav [data-guide-section="guest-rsvp-section"]').getAttribute("aria-current"),"page");
+  if(process.env.BOOKLET_SCREENSHOTS&&[390,1440].includes(width))await page.screenshot({path:resolve(process.env.BOOKLET_SCREENSHOTS,`${width}-rsvp.png`),fullPage:true,animations:"disabled"});
   assert.equal(new URL(page.url()).hash,"#ABCDEFGH");
   assert.equal(await page.evaluate(()=>document.activeElement.id),"guest-rsvp-section");
   await page.locator('.guest-rsvp-options label').first().click();
@@ -187,6 +193,7 @@ try{
   assert.ok(await page.locator("#booklet-next").isDisabled());
   assert.equal(await page.locator("#guest-details-camera-link").getAttribute("href"),"./index.html?camera=1#camera/ABCDEFGH");
   assert.ok(await page.getByRole("link",{name:"Visit wedding website"}).isVisible());
+  if(process.env.BOOKLET_SCREENSHOTS&&[390,1440].includes(width))await page.screenshot({path:resolve(process.env.BOOKLET_SCREENSHOTS,`${width}-closing.png`),fullPage:true,animations:"disabled"});
   await page.locator('#book-closing [data-guide-section="guest-rsvp-section"]').click();
   assert.equal(await page.locator("#guest-details-seat-select").inputValue(),"2");
   if(width===390){
@@ -194,6 +201,9 @@ try{
     await page.locator("#booklet-next").click();
     await page.waitForSelector(".booklet-turn-leaf",{state:"attached",timeout:1500});
     assert.equal(await page.locator(".booklet-turn-leaf").getAttribute("aria-hidden"),"true");
+    assert.equal(await page.locator(".booklet-turn-leaf .booklet-turn-front").count(),1);
+    assert.equal(await page.locator(".booklet-turn-leaf .booklet-turn-back").count(),1);
+    assert.equal(await page.locator(".booklet-turn-leaf [id],.booklet-turn-leaf [data-media-slot],.booklet-turn-leaf [name]").count(),0);
     await page.waitForSelector(".booklet-turn-leaf",{state:"detached"});
   }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Booklet overflow at "+width);
