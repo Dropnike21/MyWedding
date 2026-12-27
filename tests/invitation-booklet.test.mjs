@@ -30,3 +30,14 @@ test("refined leaf animation has two inert faces and no duplicate media bindings
  assert.match(read("assets/guest-details.css"),/booklet-botanical\.svg/);
  assert.match(read("assets/guest-details.css"),/booklet-turn-back\{[^}]*rotateY\(180deg\)/);
 });
+
+test("viewport fitting preserves readable scrollable content and compact controls",()=>{
+ const css=read("assets/guest-details.css");
+ assert.equal((html.match(/class="booklet-page-content"/g)||[]).length,8);
+ assert.match(css,/height:100dvh;margin:0 auto/);
+ assert.match(css,/\.booklet-page-content\{[\s\S]*?overflow:auto;overscroll-behavior:contain/);
+ assert.match(css,/top:50%;transform:translateY\(-50%\)/);
+ assert.match(css,/\.booklet-side-prev\{left:calc\(var\(--book-gutter\) - 22px\)\}/);
+ assert.match(css,/\.booklet-rsvp \.guest-rsvp-options\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(js,/copiedContent\.scrollTop=originalContent\.scrollTop/);
+});

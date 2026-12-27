@@ -65,6 +65,9 @@ function turnLeaf(direction){
   leaf.append(front,back);
   Object.assign(leaf.style,{left:(rect.left-parent.left)+"px",top:(rect.top-parent.top)+"px",width:rect.width+"px",height:rect.height+"px",transformOrigin:direction>0?"left center":"right center"});
   stage.append(leaf);turningLeaf=leaf;
+  const originalContent=old.querySelector(".booklet-page-content");
+  const copiedContent=front.querySelector(".booklet-page-content");
+  if(originalContent&&copiedContent)copiedContent.scrollTop=originalContent.scrollTop;
   const angle=degrees=>"rotateY("+(-direction*degrees)+"deg)";
   const animation=leaf.animate([
     {transform:angle(0),opacity:1},
@@ -86,6 +89,7 @@ function showBookPage(index,{focus=true,animate=true}={}){
   pages.forEach((page,i)=>{
     const active=shown.includes(i);page.hidden=!active;page.inert=!active;
     if(active){
+      if(changed){const content=page.querySelector(".booklet-page-content");if(content)content.scrollTop=0;}
       const slots=[];
       for(const image of page.querySelectorAll("[data-book-src]")){
         if(!image.getAttribute("src"))image.src=image.dataset.bookSrc;
@@ -103,7 +107,7 @@ function showBookPage(index,{focus=true,animate=true}={}){
   const label=shown.length===2?(shown[0]+1)+"–"+(shown[1]+1):String(shown[0]+1);
   document.getElementById("booklet-page-number").textContent=label+" / "+pages.length;
   document.getElementById("booklet-page-caption").textContent=shown.map(i=>pages[i].getAttribute("aria-label").split(": ").at(-1)).join(" · ");
-  if(focus){pages[index].focus({preventScroll:true});if(changed)stage.scrollIntoView({block:"start",behavior:"instant"});}
+  if(focus){pages[index].focus({preventScroll:true});}
 }
 function stepBook(direction){
   showBookPage(direction>0?visiblePages.at(-1)+1:visiblePages[0]-1);
