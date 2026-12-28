@@ -1,4 +1,4 @@
-import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue2";
+import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue3";
 import {mountMediaEditor,ALL_MEDIA_SLOTS} from "./wedding-media.js?v=20261227-media1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
@@ -1552,15 +1552,15 @@ async function renderVenue(){
     '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div>';
   const host=root.querySelector("#venue-designer-host"),actor=plannerFirestore.user?.uid;
   try{
-    const module=await import("./venue-editor.js?v=3");
+    const module=await import("./venue-editor.js?v=4");
     if(!host.isConnected||currentView!=="venue"||!canOpenPlannerView("venue"))return;
     let state=venueDraftSession;
     if(!state||state.actor!==actor){
-      state={actor,revision:0,editVersion:0,plan:null,dirty:false,pending:false,cloud:false,status:"Draft only. Export JSON to keep a copy."};
+      state={actor,revision:0,editVersion:0,plan:null,assignments:[],dirty:false,pending:false,cloud:false,status:"Draft only. Export JSON to keep a copy."};
       venueDraftSession=state;
       if(remoteActive&&actor){
         state.loading=plannerFirestore.loadVenueDraft(actor).then(result=>{
-          state.revision=result.revision;state.plan=result.plan;state.cloud=true;
+          state.revision=result.revision;state.plan=result.plan;state.assignments=result.assignments;state.cloud=true;
           state.status=result.plan?"Private saved draft loaded.":"No saved layout yet. Create your working draft.";
         }).catch(()=>{state.status="Cloud draft unavailable. Export JSON to keep your work; use Reload saved draft after access is restored.";});
       }
@@ -1569,15 +1569,15 @@ async function renderVenue(){
     if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||plannerFirestore.user?.uid!==actor)return;
     host.removeAttribute("aria-busy");
     module.mountVenueEditor(host,{
-      initialPlan:state.plan,dirty:state.dirty,status:state.status,
-      onChange:plan=>{if(venueDraftSession===state){state.plan=plan;state.dirty=true;state.editVersion++;}},
+      initialPlan:state.plan,assignments:state.assignments,guests:active(db.guests).map(g=>({id:g.id,name:g.name,side:g.side,rsvp:g.rsvp,seats:g.seats,confirmed:g.confirmed})),dirty:state.dirty,status:state.status,
+      onChange:(plan,assignments)=>{if(venueDraftSession===state){state.plan=plan;state.assignments=assignments;state.dirty=true;state.editVersion++;}},
       reload:()=>{if(venueDraftSession!==state||state.pending)return;if(state.dirty&&!confirm("Reload the saved venue draft and discard unsaved changes? Export your draft first if you want to keep it."))return;venueDraftSession=null;renderVenue();},
-      save:state.cloud?async plan=>{
+      save:state.cloud?async (plan,assignments)=>{
         if(venueDraftSession!==state||state.pending)throw Error("Draft save is already in progress or session changed.");
         state.pending=true;
         const editVersion=state.editVersion;
         try{
-          state.revision=await plannerFirestore.saveVenueDraft(actor,plan,state.revision);
+          state.revision=await plannerFirestore.saveVenueDraft(actor,plan,state.revision,assignments);
           if(state.editVersion===editVersion){state.dirty=false;state.status="Private venue draft saved.";}
         }finally{state.pending=false;}
       }:null

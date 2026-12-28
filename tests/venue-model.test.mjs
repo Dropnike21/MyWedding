@@ -42,3 +42,15 @@ test("seating assignments reject double booking, missing chairs and excess party
  assert.throws(()=>m.validateAssignments(resized,assigned,guests),/missing/);
  assert.equal(m.validateAssignments(p,assigned,[{...guests[0],rsvp:"No"},guests[1]]),true);
 });
+
+test("draft assignments tolerate archived parties for recovery, prevent conflicts and preserve stable seat IDs",()=>{
+ const p=m.createPlan(),table=m.createObject("round",4,4,{capacity:4});p.floors[0].objects.push(table);
+ const guests=[{id:"g1",name:"Family",seats:2,rsvp:"Yes",confirmed:1},{id:"g2",name:"Friend",seats:1,rsvp:"Pending"}];
+ const a=m.draftAssign(p,[],guests,"g1",table.seats.slice(0,2).map(s=>s.id));
+ assert.equal(m.draftSeatingSummary(p,a,guests).parties[0].confirmed,1);
+ assert.equal(m.draftSeatingSummary(p,a,[]).unavailable,2);
+ assert.throws(()=>m.draftAssign(p,a,guests,"g2",[table.seats[0].id]),/already assigned/);
+ assert.throws(()=>m.draftAssign(p,a,guests,"g1",[table.seats[2].id]),/reserved/);
+ const resized=m.clone(p);resized.floors[0].objects[0]=m.configureObject(table,{capacity:1});
+ assert.throws(()=>m.validateDraftAssignments(resized,a),/missing/);
+});
