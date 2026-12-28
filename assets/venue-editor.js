@@ -81,9 +81,10 @@ export function mountVenueEditor(host,options={}){
    if(!root.isConnected)return;
    if(version!==editRevision||saving||drag||referenceBusy)throw Error("The working draft changed during loading. Restore again when finished editing.");
    const next=validatePlan(saved.plan),seats=validateDraftAssignments(next,saved.assignments);
-   setTool("select");
+   multi=false;seatingMode=false;q('[data-action="multi"]').setAttribute("aria-pressed","false");q('[data-action="seating"]').setAttribute("aria-pressed","false");setTool("select");
    action(()=>{plan=next;assignments=seats;floorId=next.floors[0].id;selectedId="";seatId="";groupIds.clear();zoom=1;pan={x:0,y:0};});
    if(plan===next)alternativeMessage("Alternative restored as unsaved working draft. Review, then Save draft. Official seating has not changed.");
+   else alternativeMessage("Could not restore the alternative. The working draft was retained.");
   }catch(error){alternativeMessage(error.message||"Restore failed.");}
   finally{alternativeBusy=false;if(root.isConnected)paintAlternatives();}
  }

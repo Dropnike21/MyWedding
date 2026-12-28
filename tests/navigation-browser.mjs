@@ -654,6 +654,73 @@ try{
   await page.close();
   console.log("PASS private blueprint image import, metric calibration, opacity, floors and undo");
  }
+ // Named alternatives: independent geometry/seat snapshots and stale revision handling.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),table=m.createObject("round",4,4,{label:"Family",capacity:6});plan.floors[0].objects.push(table);
+    const assignments=[{guestId:"g1",seatId:table.seats[0].id}],saved=new Map();
+    window.__alternatives=saved;
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments,guests:[{id:"g1",name:"Example guest",seats:1,rsvp:"Yes"}],save:async()=>{},alternatives:{
+      list:async()=>[...saved].map(([id,v])=>({id,name:v.name,revision:v.revision})),
+      save:async(id,name,p,a,revision)=>{if((saved.get(id)?.revision||0)!==revision)throw Error("Another organizer changed this alternative.");saved.set(id,structuredClone({name,plan:p,assignments:a,revision:revision+1}));return revision+1;},
+      load:async(id,revision)=>{const v=saved.get(id);if(!v||v.revision!==revision)throw Error("This alternative changed.");return structuredClone(v);}
+    }});
+  });
+  await page.locator('[data-action="alternatives-panel"]').click();
+  await page.waitForFunction(()=>!document.querySelector("[data-alternative-slot]").disabled);
+  await page.locator("[data-alternative-name]").fill("Round reception");
+  await page.locator('[data-action="alternative-save"]').click();
+  await page.waitForFunction(()=>document.querySelector("[data-alternative-status]").textContent.includes("Alternative saved"));
+  assert.equal(await page.evaluate(()=>window.__alternatives.size),1);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),1);
+  await page.locator('[data-add="banquet"]').click();
+  await page.locator("[data-alternative-slot]").selectOption("layout-2");
+  await page.locator("[data-alternative-name]").fill("Banquet reception");
+  await page.locator('[data-action="alternative-save"]').click();
+  await page.waitForFunction(()=>window.__alternatives.size===2&&!document.querySelector("[data-alternative-slot]").disabled);
+  assert.equal(await page.evaluate(()=>window.__alternatives.get("layout-1").plan.floors[0].objects.length),1);
+  assert.equal(await page.evaluate(()=>window.__alternatives.get("layout-2").plan.floors[0].objects.length),2);
+  await page.locator("[data-alternative-slot]").selectOption("layout-1");
+  page.once("dialog",d=>d.dismiss());
+  await page.locator('[data-action="alternative-restore"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),2);
+  page.once("dialog",d=>d.accept());
+  await page.locator('[data-action="alternative-restore"]').click();
+  await page.waitForFunction(()=>document.querySelector("[data-alternative-status]").textContent.includes("Alternative restored"));
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),1);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  assert.ok(await page.locator('[data-action="save"]').isEnabled());
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),2);
+  // Concurrent update: the old slot revision must never overwrite a newer copy.
+  await page.evaluate(()=>{window.__alternatives.get("layout-1").revision++;});
+  await page.locator("[data-alternative-name]").fill("Stale overwrite");
+  page.once("dialog",d=>d.accept());
+  await page.locator('[data-action="alternative-save"]').click();
+  await page.waitForFunction(()=>document.querySelector("[data-alternative-status]").textContent.includes("Another organizer"));
+  assert.equal(await page.evaluate(()=>window.__alternatives.get("layout-1").name),"Round reception");
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),2);
+  await page.locator('[data-action="alternative-refresh"]').click();
+  await page.waitForFunction(()=>!document.querySelector("[data-alternative-slot]").disabled);
+  assert.ok(await page.locator('[data-action="alternative-save"]').isEnabled());
+  await page.close();
+  console.log("PASS independent layout alternatives, restore, undo and conflict protection",width);
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){
