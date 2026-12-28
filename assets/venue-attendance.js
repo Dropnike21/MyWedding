@@ -32,7 +32,12 @@ export function mountAttendanceMap(host,options){
  }
  function partyText(g){return g.name+" · "+count(g.checkedIn)+" checked in / "+(g.rsvp==="Yes"?Math.min(count(g.confirmed),count(g.seats)):0)+" confirmed (party)";}
  function button(label,action){const b=html("button",label);b.type="button";b.addEventListener("click",action);return b;}
- function openGuest(id){if(!busy&&byId.has(id))options.openGuest?.(id);}
+ async function openGuest(id){
+  if(busy||!byId.has(id)||!options.openGuest)return;
+  busy=true;q("[data-map-refresh]").disabled=true;status.textContent="Opening the latest guest record…";
+  try{await options.openGuest(id);}catch(error){status.textContent=error.message||"Guest record unavailable.";}
+  finally{busy=false;if(host.isConnected)q("[data-map-refresh]").disabled=!options.refresh;}
+ }
  function renderResults(){
   const box=q("[data-map-results]"),term=q("[data-map-search]").value.trim().toLowerCase();box.replaceChildren();if(!term)return;
   const found=records.filter(g=>String(g.name||"").toLowerCase().includes(term));

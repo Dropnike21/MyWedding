@@ -1595,11 +1595,20 @@ function renderOperations(){
   bindJumps();
   if(projection){
     const host=root.querySelector("#attendance-map-host"),actor=plannerFirestore.user?.uid,snapshot=approvedVenueState.snapshot;
-    import("./venue-attendance.js?v=1").then(module=>{
+    import("./venue-attendance.js?v=2").then(module=>{
       if(!host?.isConnected||currentView!=="operations"||plannerFirestore.user?.uid!==actor||!remoteActive||!canOpenPlannerView("operations"))return;
       module.mountAttendanceMap(host,{snapshot,guests:db.guests,
         refresh:async()=>{if(!host.isConnected||!remoteActive||unsavedChanges||venueDraftSession?.pending)throw Error("Finish saving current edits before refreshing.");const data=await plannerFirestore.readVenueAttendance(actor);if(!host.isConnected||plannerFirestore.user?.uid!==actor||currentView!=="operations")throw Error("Organizer session changed.");if(!data.snapshot)throw Error("No approved layout is available.");return data;},
-        openGuest:id=>{if(!host.isConnected||!remoteActive||plannerFirestore.user?.uid!==actor||currentView!=="operations"||!canOpenPlannerView("guests"))return;if(unsavedChanges||venueDraftSession?.pending){alert("Finish saving changes before opening a guest record.");return;}if(!active(db.guests).some(g=>g.id===id)){switchPlanner("guests");return;}selectedId=id;recordModalOpen=true;switchPlanner("guests",false);}
+        openGuest:async id=>{
+          const revision=saveRevision;
+          const ready=()=>host.isConnected&&remoteActive&&plannerFirestore.user?.uid===actor&&currentView==="operations"&&canOpenPlannerView("guests")&&!unsavedChanges&&!venueDraftSession?.pending&&saveRevision===revision;
+          if(!ready())throw Error("Finish saving changes before opening a guest record.");
+          const fresh=await plannerFirestore.refreshGuestsForAttendance(actor,ready);
+          if(!ready())throw Error("Organizer session or planning data changed.");
+          db.guests=fresh;
+          if(!active(fresh).some(g=>g.id===id))throw Error("This guest is no longer active. Refresh the map.");
+          selectedId=id;recordModalOpen=true;switchPlanner("guests",false);
+        }
       });
     }).catch(()=>{if(host?.isConnected)host.textContent="Attendance map unavailable. Reopen Wedding-day operations to retry.";});
   }

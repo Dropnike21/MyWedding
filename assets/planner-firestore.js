@@ -356,6 +356,19 @@ export class PlannerFirestoreStore {
     });
   }
 
+  async refreshGuestsForAttendance(actorUid,canApply){
+    this.venueDraftRef(actorUid);
+    const pending=this.pending,shadow=this.shadow;
+    if(!shadow||!canApply())throw Error("Organizer session unavailable.");
+    await pending;
+    const snap=await getDocsFromServer(collection(this.db,"weddings",WEDDING_ID,"guests"));
+    this.venueDraftRef(actorUid);
+    if(!canApply()||this.pending!==pending||this.shadow!==shadow)throw Error("Planning data changed; reopen the guest record.");
+    const guests=snap.docs.map(d=>({...d.data(),id:d.id})).map(({createdAt,updatedAt,...rest})=>rest).filter(g=>g.cleared!==true);
+    shadow.guests=structuredClone(guests);
+    return guests;
+  }
+
   async readVenueAttendance(actorUid){
     this.venueDraftRef(actorUid);
     // Read directly from the server; do not update shadow or queued writes.
