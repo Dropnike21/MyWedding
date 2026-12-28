@@ -356,6 +356,16 @@ export class PlannerFirestoreStore {
     });
   }
 
+  async loadApprovedVenue(actorUid){
+    this.venueDraftRef(actorUid);
+    const ref=doc(this.db,"weddings",WEDDING_ID,"venueApproved","current"),snap=await getDocFromServer(ref);
+    this.venueDraftRef(actorUid);
+    if(!snap.exists())return null;
+    const v=snap.data();
+    if(!Number.isSafeInteger(v.revision)||v.revision<1||typeof v.geometry!=="string"||typeof v.assignments!=="string")throw Error("Invalid approved seating snapshot.");
+    return {revision:v.revision,plan:JSON.parse(v.geometry),assignments:JSON.parse(v.assignments)};
+  }
+
   venueAlternativeRef(actorUid,id){
     this.venueDraftRef(actorUid);
     if(!/^layout-[1-6]$/.test(id))throw Error("Invalid layout slot.");

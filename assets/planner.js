@@ -1,4 +1,4 @@
-import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue4";
+import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue5";
 import {mountMediaEditor,ALL_MEDIA_SLOTS} from "./wedding-media.js?v=20261227-media1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
@@ -1585,11 +1585,12 @@ async function renderGuestVenueSeats(host,guest){
   try{
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id)return;
-    if(!state.plan){host.textContent="No venue layout is available yet. Create tables and chairs in Venue & seating first.";return;}
-    const module=await import("./venue-guest-panel.js?v=5");
+    const module=await import("./venue-guest-panel.js?v=6");
+    let approved=null,approvedUnavailable=false;
+    if(remoteActive&&state.actor){try{approved=await plannerFirestore.loadApprovedVenue(state.actor);}catch{approvedUnavailable=true;}}
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id||venueDraftSession!==state)return;
     module.mountGuestSeatPanel(host,{
-      plan:state.plan,assignments:state.assignments,guest:{id:guest.id,archived:guest.archived},guests:venueGuests(),
+      approved,approvedUnavailable,plan:state.plan,assignments:state.assignments,guest:{id:guest.id,archived:guest.archived},guests:venueGuests(),
       isDirty:()=>state.dirty,
       onChange:assignments=>updateVenueDraft(state,state.plan,assignments),
       save:state.cloud?()=>persistVenueDraft(state,state.plan,state.assignments):null
