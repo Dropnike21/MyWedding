@@ -484,6 +484,59 @@ try{
   await page.close();
   console.log("PASS bidirectional draft guest seating and migration preview");
  }
+ // Direct architectural tools, presets and floor transfers.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const m=await import("/assets/venue-model.js?v=5"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),o=m.createObject("round",7,5,{w:1.8,capacity:10});plan.floors[0].objects.push(o);
+    const upper=m.createFloor("Upper floor",12,9);plan.floors.push(upper);
+    window.__initialSeat=o.seats[0].id;window.__upper=upper.id;
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments:[{guestId:"g1",seatId:o.seats[0].id}],guests:[{id:"g1",name:"Example Family",seats:1,rsvp:"Yes",confirmed:1}]});
+  });
+  await page.locator('[data-canvas]').scrollIntoViewIfNeeded();
+  async function clickPlan(x,y){
+    const p=await page.locator("[data-canvas]").evaluate((svg,[x,y])=>{const p=svg.createSVGPoint();p.x=x;p.y=y;const screen=p.matrixTransform(svg.getScreenCTM());return {x:screen.x,y:screen.y};},[x,y]);
+    await page.mouse.click(p.x,p.y);
+  }
+  await page.locator('[data-action="wall-tool"]').click();
+  await clickPlan(1,1);await clickPlan(5,1);
+  const wall=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.find(o=>o.type==="wall"));
+  assert.equal(wall.w,4);assert.equal(wall.h,.2);assert.equal(wall.angle,0);
+  await page.locator('[data-action="measure-tool"]').click();
+  await clickPlan(1,2);await clickPlan(4,6);
+  assert.match(await page.locator("[data-status]").textContent(),/5.00 m/);
+  assert.equal(await page.locator("[data-measure-guide]").count(),1);
+  await page.locator('[data-action="measure-tool"]').click();
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  page.once("dialog",d=>d.accept("Large round 10"));
+  await page.locator('[data-action="save-preset"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().presets.length),1);
+  await page.locator("[data-preset]").click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.filter(o=>o.type==="round").length),2);
+  assert.ok(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.at(-1).seats.every(s=>s.id!==window.__initialSeat)));
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  await page.locator('[data-target-floor]').selectOption(await page.evaluate(()=>window.__upper));
+  await page.locator('[data-action="move-floor"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[1].objects[0].seats[0].id),await page.evaluate(()=>window.__initialSeat));
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[1].objects.length),0);
+  await page.close();
+  console.log("PASS wall drawing, metric measurement, furniture presets and floor transfer");
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){

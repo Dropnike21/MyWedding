@@ -118,9 +118,9 @@ export function mountVenueEditor(host,options={}){
  root.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||!root.contains(b))return;
   if(saving&&b.dataset.action!=="export"){message("Finish saving the draft first.");return;}
-  if(b.dataset.preset){const p=plan.presets.find(p=>p.id===b.dataset.preset);if(p)action(()=>{if(floor().objects.length>=500)throw Error("Floor object limit reached.");const o=instantiatePreset(p,floor().width/2,floor().height/2);floor().objects.push(o);selectedId=o.id;});return;}
+  if(b.dataset.preset){setTool("select");const p=plan.presets.find(p=>p.id===b.dataset.preset);if(p)action(()=>{if(floor().objects.length>=500)throw Error("Floor object limit reached.");const o=instantiatePreset(p,floor().width/2,floor().height/2);floor().objects.push(o);selectedId=o.id;});return;}
   if(b.dataset.removePreset){action(()=>{plan.presets=plan.presets.filter(p=>p.id!==b.dataset.removePreset);});return;}
-  if(b.dataset.add){action(()=>{const f=floor(),o=createObject(b.dataset.add,f.width/2,f.height/2);if(f.objects.length>=500)throw Error("Floor object limit reached.");if(isTable(o.type))o.label="T"+String(plan.floors.flatMap(x=>x.objects).filter(x=>isTable(x.type)).length+1).padStart(2,"0");f.objects.push(o);selectedId=o.id;});return;}
+  if(b.dataset.add){setTool("select");action(()=>{const f=floor(),o=createObject(b.dataset.add,f.width/2,f.height/2);if(f.objects.length>=500)throw Error("Floor object limit reached.");if(isTable(o.type))o.label="T"+String(plan.floors.flatMap(x=>x.objects).filter(x=>isTable(x.type)).length+1).padStart(2,"0");f.objects.push(o);selectedId=o.id;});return;}
   if(b.dataset.selectSeat){seatId=b.dataset.selectSeat;draw();renderSeating();return;}
   const a=b.dataset.action;if(!a)return;
   if(a==="migration-preview"){try{migrationPreview=previewLegacySeating(plan,assignments,guests,legacyTables);q("[data-migration-results]").innerHTML='<p>'+migrationPreview.added+' seats can be allocated. '+migrationPreview.rows.filter(r=>r.status==="Review").length+' parties need review.</p><div class="venue-migration-rows">'+migrationPreview.rows.map(r=>'<p><strong>'+esc(r.name)+' · '+esc(r.table)+'</strong> — '+esc(r.reason)+'</p>').join("")+'</div>';q('[data-action="migration-apply"]').disabled=!migrationPreview.added;}catch(error){message(error.message);}return;}
@@ -129,7 +129,7 @@ export function mountVenueEditor(host,options={}){
   if(a==="assign-seat"&&selected()?.seats.some(s=>s.id===seatId))action(()=>{assignments=draftAssign(plan,assignments,guests,partyId,[seatId]);});
   if(a==="assign-party"&&selected())action(()=>{const g=draftSeatingSummary(plan,assignments,guests).parties.find(g=>g.id===partyId);if(!g)throw Error("Select a guest party.");const count=g.reserved-g.assigned,free=availableSeats(plan,assignments,selected().id);if(count<1||free.length<count)throw Error("Not enough free seats for the remaining party at this table.");assignments=draftAssign(plan,assignments,guests,partyId,free.slice(0,count).map(s=>s.id));});
   if(a==="release-seat"&&selected()?.seats.some(s=>s.id===seatId))action(()=>{assignments=assignments.filter(a=>a.seatId!==seatId);});
-  if(a==="add-floor")action(()=>{if(plan.floors.length>=12)throw Error("Floor limit reached.");const f=createFloor("Floor "+(plan.floors.length+1));plan.floors.push(f);floorId=f.id;selectedId="";zoom=1;pan={x:0,y:0};});
+  if(a==="add-floor"){setTool("select");action(()=>{if(plan.floors.length>=12)throw Error("Floor limit reached.");const f=createFloor("Floor "+(plan.floors.length+1));plan.floors.push(f);floorId=f.id;selectedId="";zoom=1;pan={x:0,y:0};});}
   if(a==="undo"&&past.length){future.push(snapshot());restore(past.pop());changed();}
   if(a==="redo"&&future.length){past.push(snapshot());restore(future.pop());changed();}
   if(a==="zoom-in"||a==="zoom-out"){zoom=Math.min(6,Math.max(.4,zoom*(a==="zoom-in"?1.25:.8)));applyViewBox();}
