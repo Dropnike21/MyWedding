@@ -537,6 +537,62 @@ try{
   await page.close();
   console.log("PASS wall drawing, metric measurement, furniture presets and floor transfer");
  }
+ // Canvas manipulation: real pointer handles, group actions and advisory warnings.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const m=await import("/assets/venue-model.js?v=6"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),f=plan.floors[0];
+    f.objects.push(m.createObject("rectangle",5,4,{label:"Family",w:2,h:1,capacity:6}),m.createObject("round",8,6,{label:"Friends"}),m.createObject("stage",14.5,8,{w:3,h:2}));
+    window.__seatIds=f.objects[0].seats.map(s=>s.id);
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments:[{guestId:"g1",seatId:window.__seatIds[0]}],guests:[{id:"g1",name:"Example guest",seats:1,rsvp:"Yes"}]});
+  });
+  const canvas=page.locator("[data-canvas]");
+  const objects=canvas.locator("[data-object]");
+  await objects.first().dispatchEvent("keydown",{key:"Enter"});
+  await canvas.scrollIntoViewIfNeeded();
+  async function dragHandle(kind,x,y){
+    const handle=canvas.locator('[data-handle="'+kind+'"]');
+    const box=await handle.boundingBox();
+    assert.ok(box,"Selected object must expose "+kind+" handle");
+    const end=await canvas.evaluate((svg,[x,y])=>{const p=svg.createSVGPoint();p.x=x;p.y=y;const s=p.matrixTransform(svg.getScreenCTM());return {x:s.x,y:s.y};},[x,y]);
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.down();await page.mouse.move(end.x,end.y,{steps:5});await page.mouse.up();
+  }
+  await dragHandle("resize",6.5,4.75);
+  let o=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0]);
+  assert.ok(Math.abs(o.w-3)<.11&&Math.abs(o.h-1.5)<.11,JSON.stringify(o));
+  assert.deepEqual(o.seats.map(s=>s.id),await page.evaluate(()=>window.__seatIds));
+  await dragHandle("rotate",7,4);
+  o=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0]);assert.equal(o.angle,90);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="multi"]').click();
+  await objects.nth(1).dispatchEvent("keydown",{key:"Enter"});
+  assert.match(await page.locator("[data-properties]").textContent(),/2 objects selected/);
+  await page.locator('[data-action="align-y"]').click();
+  assert.deepEqual(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.slice(0,2).map(o=>o.y)),[5,5]);
+  await page.locator('[data-action="group-copy"]').click();
+  assert.equal(await objects.count(),5);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await objects.count(),3);
+  await page.locator('[data-action="warnings"]').click();
+  assert.match(await page.locator("[data-layout-warnings]").textContent(),/Stage may extend outside the floor/);
+  await page.close();
+  console.log("PASS canvas resize, rotation, multi-select and layout diagnostics");
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){
