@@ -540,13 +540,14 @@ const schemas = {
 };
 
 function canOpenPlannerView(view,role=organizerRole){
-  if(role==="finance")return !["settings","guestguide","visuals","guests","tables","tasks","timeline","decisions","photos","operations"].includes(view);
+  if(role==="finance")return !["settings","guestguide","visuals","guests","tables","venue","tasks","timeline","decisions","photos","operations"].includes(view);
   if(role==="coordinator")return !["settings","guestguide","visuals","photos"].includes(view);
   return true;
 }
 function studioShortcuts(role){
   return [
     ["guests","Guests & RSVPs","Manage seats and attendance"],
+    ["venue","Venue & seating","Design a measured floor plan"],
     ["photos","Invitation links & photos","Send invitations and check camera uploads"],
     ["visuals","Website images","Change covers, photos and attire colors"],
     ["budget","Budget & spending","Review suppliers, expenses and payments"],
@@ -1545,6 +1546,12 @@ function renderWebsiteImages(){
   const panel=root.querySelector("#home-media-editor");
   mountMediaEditor(panel,ALL_MEDIA_SLOTS).catch(error=>{if(panel?.isConnected)panel.textContent="Visual editor unavailable: "+error.message;});
 }
+function renderVenue(){
+  root.innerHTML=header("Venue & seating","2D venue design · draft geometry prototype")+
+    '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div>';
+  const host=root.querySelector("#venue-designer-host");
+  import("./venue-editor.js?v=1").then(module=>{if(host.isConnected&&currentView==="venue"&&canOpenPlannerView("venue")){host.removeAttribute("aria-busy");module.mountVenueEditor(host);}}).catch(()=>{if(host.isConnected){host.removeAttribute("aria-busy");host.textContent="The venue designer could not load. Reopen this section to retry.";}});
+}
 function renderCurrent() {
   selectedId = selectedId && currentView!=="overview" ? selectedId : selectedId;
   if(currentView==="overview")renderOverview();
@@ -1555,10 +1562,11 @@ function renderCurrent() {
   else if(currentView==="photos")renderPhotoArchive();
   else if(currentView==="reports")renderReports();
   else if(currentView==="operations")renderOperations();
+  else if(currentView==="venue")renderVenue();
   else renderEntity(currentView);
 }
 function switchPlanner(view,clear=true){
-  if(!["overview","settings","guestguide","visuals","budget","photos","reports","operations",...Object.keys(schemas)].includes(view))view="overview";
+  if(!["overview","settings","guestguide","visuals","budget","photos","reports","operations","venue",...Object.keys(schemas)].includes(view))view="overview";
   if(remoteActive&&!canOpenPlannerView(view)){alert("This section is not available to your organizer role.");return;}
   if(["budget","contributions"].includes(view) && organizerRole==="coordinator")view="vendors";
   const previousView=currentView;

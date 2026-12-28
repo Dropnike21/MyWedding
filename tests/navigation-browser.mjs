@@ -316,6 +316,53 @@ try{
   console.log("PASS same-tab return from home and immersive camera");
   await context.close();
  }
+ // Venue prototype: run the actual SVG editor with no Firebase or guest data.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const mod=await import("/assets/venue-editor.js");
+    window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"));
+  });
+  await page.locator('[data-add="round"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-seat]').count(),8);
+  const before=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0]);
+  await page.locator('[data-object-form] [name="w"]').fill("1.8");
+  await page.locator('[data-object-form] [name="capacity"]').fill("10");
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  const after=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0]);
+  assert.equal(after.w,1.8);assert.equal(after.seats.length,10);assert.deepEqual(after.seats.slice(0,8),before.seats);
+  assert.equal(await page.locator('[data-canvas] [data-seat]').count(),10);
+  await page.locator('[data-action="duplicate"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),2);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),1);
+  await page.locator('[data-action="redo"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),2);
+  await page.locator('[data-add="banquet"]').click();
+  await page.locator('[name="arrangement"]').selectOption("sides");
+  for(let i=0;i<4;i++)await page.locator('[name="side'+i+'"]').fill(String([6,6,1,1][i]));
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.at(-1).seats.length),14);
+  await page.locator('[data-action="add-floor"]').click();
+  await page.locator('[data-add="stairs"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors.length),2);
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Venue workspace overflows "+width);
+  await page.close();
+  console.log("PASS venue geometry editor",width);
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){
