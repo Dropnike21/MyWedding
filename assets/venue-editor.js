@@ -126,7 +126,7 @@ export function mountVenueEditor(host,options={}){
   if(a==="snap"){snapEnabled=!snapEnabled;b.setAttribute("aria-pressed",String(snapEnabled));}
   if(a==="duplicate"&&selected())action(()=>{if(floor().objects.length>=500)throw Error("Floor object limit reached.");const o=duplicateObject(selected());floor().objects.push(o);selectedId=o.id;});
   if(a==="delete"&&selected())action(()=>{if(selected().locked)throw Error("Unlock this object before removing it.");floor().objects=floor().objects.filter(o=>o.id!==selectedId);selectedId="";});
-  if(a==="save")void saveDraft();
+  if(a==="save"){if(drag){message("Finish moving the object before saving.");return;}void saveDraft();}
   if(a==="reload"&&!saving)options.reload?.();
   if(a==="export"){const url=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="wedding-venue-draft.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);message("Geometry exported. Private guest assignments are excluded; use cloud Save draft to retain them.");}
   if(a==="import")q("[data-import]").click();

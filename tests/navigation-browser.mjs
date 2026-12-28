@@ -430,6 +430,60 @@ try{
   await page.close();
   console.log("PASS draft seating assignment and removal protection",width);
  }
+ // Guest-profile and venue designer share the same stable seat IDs.
+ {
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const m=await import("/assets/venue-model.js?v=4");
+    const editor=await import("/assets/venue-editor.js"),panel=await import("/assets/venue-guest-panel.js");
+    const plan=m.createPlan();plan.floors[0].objects.push(m.createObject("round",4,4,{label:"Family",capacity:4}));
+    const guests=[{id:"family",name:"Example Family",seats:2,table:"Family",rsvp:"Yes",confirmed:2},{id:"friend",name:"Example Friend",seats:1,table:"Family",rsvp:"Pending"}];
+    window.__draft={plan,assignments:[],dirty:false};
+    const host=document.querySelector("#planner-workspace");
+    window.__showEditor=()=>editor.mountVenueEditor(host,{initialPlan:window.__draft.plan,assignments:window.__draft.assignments,guests,legacyTables:[{name:"Family"}],onChange:(p,a)=>{window.__draft.plan=p;window.__draft.assignments=a;window.__draft.dirty=true;}});
+    window.__showGuest=()=>panel.mountGuestSeatPanel(host,{plan:window.__draft.plan,assignments:window.__draft.assignments,guest:guests[0],guests,isDirty:()=>window.__draft.dirty,onChange:a=>{window.__draft.assignments=a;window.__draft.dirty=true;},save:async()=>{window.__draft.dirty=false;}});
+    window.__showGuest();
+  });
+  await page.locator("[data-choices] input").nth(0).check();
+  await page.locator("[data-choices] input").nth(1).check();
+  await page.locator("[data-apply]").click();
+  assert.match(await page.locator("[data-locations]").textContent(),/Family · 1, 2/);
+  await page.locator("[data-save]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-feedback]").textContent.includes("saved"));
+  await page.evaluate(()=>window.__showEditor());
+  await page.locator('[data-migration] summary').click();
+  await page.locator('[data-action="migration-preview"]').click();
+  assert.match(await page.locator("[data-migration-results]").textContent(),/1 seats can be allocated/);
+  assert.equal(await page.evaluate(()=>window.__draft.assignments.length),2,"Preview must not assign seats");
+  page.once("dialog",d=>d.accept());
+  await page.locator('[data-action="migration-apply"]').click();
+  assert.equal(await page.evaluate(()=>window.__draft.assignments.length),3);
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  await page.locator('[name="label"]').fill("Renamed family table");
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  await page.evaluate(()=>window.__showGuest());
+  assert.match(await page.locator("[data-locations]").textContent(),/Renamed family table · 1, 2/);
+  assert.ok(await page.locator("[data-choices] input").nth(2).isDisabled());
+  assert.equal(await page.locator("[data-choices] input:checked").count(),2);
+  await page.locator("[data-choices] input").nth(0).uncheck();
+  await page.locator("[data-apply]").click();
+  await page.evaluate(()=>window.__showEditor());
+  assert.equal(await page.evaluate(()=>window.__draft.assignments.length),2);
+  await page.close();
+  console.log("PASS bidirectional draft guest seating and migration preview");
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){

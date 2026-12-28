@@ -1603,7 +1603,7 @@ async function renderVenue(){
   try{
     const module=await import("./venue-editor.js?v=5");
     const state=await getVenueDraftState();
-    if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state)return;
+    if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||!canOpenPlannerView("venue"))return;
     host.removeAttribute("aria-busy");
     module.mountVenueEditor(host,{
       initialPlan:state.plan,assignments:state.assignments,guests:venueGuests(),legacyTables:active(db.tables).map(t=>({id:t.id,name:t.name,capacity:t.capacity})),dirty:state.dirty,status:state.status,
