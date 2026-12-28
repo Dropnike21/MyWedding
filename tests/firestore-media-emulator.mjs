@@ -75,4 +75,12 @@ try{
   assert.equal((await getDoc(ref(owner,"layout-2"))).data().revision,1);
   assert.equal((await getDoc(doc(owner,"weddings","main","venueDrafts","working"))).data().revision,2);
  });
+ await test("approved layouts cannot be written directly even by owners",async()=>{
+  const ref=(db,id="current")=>doc(db,"weddings","main","venueApproved",id);
+  await env.withSecurityRulesDisabled(async ctx=>{await setDoc(ref(ctx.firestore()),{revision:1,geometry:"{}",assignments:"[]"});});
+  for(const db of [owner,coordinator]){
+    await assertSucceeds(getDoc(ref(db)));await assertFails(setDoc(ref(db),{revision:2}));await assertFails(setDoc(ref(db,"previous"),{revision:1}));
+  }
+  for(const db of [guest,visitor,finance]){await assertFails(getDoc(ref(db)));await assertFails(setDoc(ref(db),{revision:2}));}
+ });
 }finally{await env.cleanup();}

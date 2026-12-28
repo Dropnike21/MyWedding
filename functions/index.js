@@ -1336,3 +1336,37 @@ exports.respondToInvitation = onCall(configuration({}, false), async request => 
   });
   return { saved: true, ...result };
 });
+
+// The approved layout is server-owned. Publishing snapshots never rewrites
+// guests, old tables, invitation records or the editable working draft.
+exports.reviewVenuePublication = onCall(configuration({maxInstances:3,timeoutSeconds:60},false),async request=>{
+  requireUser(request);
+  const auth=request.auth,token=auth.token||{},provider=token.firebase?.sign_in_provider;
+  if(!provider||provider==="anonymous"||token.email_verified!==true)throw new HttpsError("permission-denied","Verified owner access is required.");
+  const action=request.data?.action;
+  if(!["preview","publish"].includes(action))throw new HttpsError("invalid-argument","Choose preview or publish.");
+  const draftRevision=request.data?.draftRevision;
+  if(!Number.isSafeInteger(draftRevision)||draftRevision<1)throw new HttpsError("invalid-argument","Save the working draft first.");
+  if(action==="publish"&&(!/^[a-f0-9]{64}$/.test(request.data?.reviewToken||"")||request.data?.confirmed!==true))throw new HttpsError("invalid-argument","Review and confirm the approval first.");
+  const {reviewPublication,assertPublicationReview}=await import("./venue-publication.mjs");
+  const wedding=db.collection("weddings").doc("main"),draftRef=wedding.collection("venueDrafts").doc("working"),currentRef=wedding.collection("venueApproved").doc("current"),previousRef=wedding.collection("venueApproved").doc("previous");
+  return db.runTransaction(async tx=>{
+    const isDefault=DEFAULT_OWNER_EMAILS.has(String(token.email||"").toLowerCase());
+    if(!isDefault){
+      const owner=await tx.get(db.collection("organizers").doc(auth.uid));
+      if(!owner.exists||owner.get("active")!==true||owner.get("role")!=="owner")throw new HttpsError("permission-denied","Only a wedding owner may approve seating.");
+    }
+    const [draft,current,guests]=await Promise.all([tx.get(draftRef),tx.get(currentRef),tx.get(wedding.collection("guests").limit(1001))]);
+    if(!draft.exists||draft.get("revision")!==draftRevision)throw new HttpsError("failed-precondition","The saved draft changed. Reload and review again.");
+    let result;
+    try{
+      result=reviewPublication(draft.data(),current.exists?current.data():null,guests.docs.map(g=>({...g.data(),id:g.id})));
+      if(action==="publish")assertPublicationReview(result,request.data.reviewToken,draftRevision);
+    }catch(error){throw new HttpsError("failed-precondition",error.message||"Invalid venue layout.");}
+    if(action==="preview")return result.review;
+    const revision=result.review.approvedRevision+1;
+    if(current.exists)tx.set(previousRef,current.data());
+    tx.set(currentRef,{revision,sourceDraftRevision:draftRevision,geometry:result.geometry,assignments:result.assignments,publishedBy:auth.uid,publishedAt:FieldValue.serverTimestamp()});
+    return {revision,sourceDraftRevision:draftRevision,summary:result.review.summary};
+  });
+});

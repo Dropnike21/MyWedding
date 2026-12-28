@@ -240,6 +240,12 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Official seating is written only by the owner-verified callable.
+      match /venueApproved/{versionId} {
+        allow read: if canOperate() && versionId in ["current","previous"];
+        allow write: if false;
+      }
+
       match /tables/{recordId} {
         allow read: if canReadPlanning();
         allow create, update: if canOperate();
