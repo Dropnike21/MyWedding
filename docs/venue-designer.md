@@ -33,3 +33,7 @@ Browser coverage exercises synthetic parties on desktop and mobile, occupied-cha
 ## Shared working-draft interface
 
 Guest profiles have a separate draft seat selector: choose floor and furniture, then exact numbered seats. Both interfaces use the same session state and revision-checked cloud document. Legacy table names remain official until an approved migration is implemented. The migration preview matches exact normalized unique names, reports ambiguities and insufficient capacity, skips declined parties and already assigned guests, and applies only explicit, complete suggested draft allocations. No automatic publication or replacement of existing tables. Draft assignments are not included in supplier geometry exports.
+
+## Architecture and reusable furniture
+
+Two-point wall drawing creates a metric rectangular wall at the measured midpoint and rotation; default thickness 0.2 m can be edited. Measure mode is a temporary two-point distance guide, not a persisted object. Presets store furniture geometry, chair dimensions, per-side configuration and capacity, never occupant or seat IDs. Instantiation creates fresh IDs. Moving an unlocked object between floors preserves its ID and all seat IDs; the destination center is clamped to the floor. Quarter-turn rotation and all mutations participate in undo/redo. These are basic architectural tools, not structural or egress certification. Wall openings, multi-selection, trace images and drag-resize handles remain future work.
