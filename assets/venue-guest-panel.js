@@ -4,7 +4,7 @@ export function mountGuestSeatPanel(host,options){
  const guest=options.guest,guests=options.guests;
  let approvedText=options.approvedUnavailable?"Approved seating is unavailable; legacy seating remains visible.":"No approved venue layout yet.";
  if(options.approved){try{const p=validatePlan(options.approved.plan),a=validateDraftAssignments(p,options.approved.assignments);approvedText="Approved revision "+options.approved.revision+" · "+(guestSeatLocations(p,a,guest.id).map(x=>x.floorName+" / "+x.objectName+" · Seats "+x.seats.join(", ")).join(" | ")||"No approved seats assigned.");}catch{approvedText="Approved seating could not be validated.";}}
- if(!document.querySelector("link[data-venue-editor]")){const link=document.createElement("link");link.rel="stylesheet";link.href=new URL("./venue-editor.css?v=10",import.meta.url).href;link.dataset.venueEditor="true";document.head.append(link);}
+ if(!document.querySelector("link[data-venue-editor]")){const link=document.createElement("link");link.rel="stylesheet";link.href=new URL("./venue-editor.css?v=11",import.meta.url).href;link.dataset.venueEditor="true";document.head.append(link);}
  if(!options.plan){host.innerHTML='<section class="venue-guest-panel"><h4>Approved venue seating</h4><p>'+esc(approvedText)+'</p><p>No working layout yet. Create tables and chairs in Venue &amp; seating.</p></section>';return;}
  const plan=validatePlan(options.plan);
  let assignments=validateDraftAssignments(plan,options.assignments||[]),floorId=plan.floors[0].id,objectId="",saving=false;

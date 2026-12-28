@@ -876,6 +876,51 @@ try{
   await page.close();
   console.log("PASS approved attendance map, split parties and safe refresh",width);
  }
+ // Beginner-friendly tool groups, library search and canvas focus.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const mod=await import("/assets/venue-editor.js");
+    window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"));
+  });
+  assert.equal(await page.locator(".venue-tool-group").count(),5);
+  await page.locator("[data-library-search]").fill("banquet");
+  assert.equal(await page.locator("[data-add]:visible").count(),1);
+  assert.equal(await page.locator('[data-add="banquet"] svg').count(),1);
+  await page.locator('[data-add="banquet"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),1);
+  await page.locator('[data-action="toggle-library"]').click();
+  assert.equal(await page.locator(".venue-library").isVisible(),false);
+  await page.locator('[data-action="toggle-properties"]').click();
+  assert.equal(await page.locator(".venue-properties").isVisible(),false);
+  await page.locator('[data-action="focus-workspace"]').click();
+  assert.equal(await page.locator(".venue-focus").count(),1);
+  await page.locator('[data-action="focus-workspace"]').press("Escape");
+  assert.equal(await page.locator(".venue-focus").count(),0);
+  await page.locator('[data-action="toggle-library"]').click();
+  await page.locator('[data-action="toggle-properties"]').click();
+  assert.equal(await page.locator(".venue-library").isVisible(),true);
+  assert.equal(await page.locator(".venue-properties").isVisible(),true);
+  await page.locator('[data-action="undo"]').press("Control+z");
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),0);
+  await page.locator('[data-action="redo"]').press("Control+Shift+z");
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  await page.close();
+  console.log("PASS grouped tools, visual object search and focus workspace",width);
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){

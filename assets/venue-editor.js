@@ -1,6 +1,6 @@
 import {CATALOG,isTable,newId,clone,createPlan,createFloor,createObject,configureObject,duplicateObject,seatPositions,seatWarnings,validatePlan,inventory,snap,validateDraftAssignments,draftAssign,draftSeatingSummary,availableSeats,previewLegacySeating,wallFromPoints,segmentMeasure,createPreset,instantiatePreset,moveObjectToFloor,resizeFromHandle,rotateFromHandle,alignObjects,layoutWarnings,validateReference,validateReferenceBudget,fitReference,referenceHeight,calibrateReference} from "./venue-model.js?v=7";
 import {prepareReferenceImage} from "./venue-reference.js?v=1";
-import {mountVenueExports} from "./venue-export-panel.js?v=2";
+import {mountVenueExports} from "./venue-export-panel.js?v=3";
 const NS="http://www.w3.org/2000/svg";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function svg(tag,attrs={},text){
@@ -218,7 +218,7 @@ export function mountVenueEditor(host,options={}){
   if(b.dataset.add){multi=false;groupIds.clear();q('[data-action="multi"]').setAttribute("aria-pressed","false");setTool("select");action(()=>{const f=floor(),o=createObject(b.dataset.add,f.width/2,f.height/2);if(f.objects.length>=500)throw Error("Floor object limit reached.");if(isTable(o.type))o.label="T"+String(plan.floors.flatMap(x=>x.objects).filter(x=>isTable(x.type)).length+1).padStart(2,"0");f.objects.push(o);selectedId=o.id;});return;}
   if(b.dataset.selectSeat){seatId=b.dataset.selectSeat;draw();renderSeating();return;}
   const a=b.dataset.action;if(!a)return;
-  if(a==="focus-workspace"){const on=root.classList.toggle("venue-focus");b.setAttribute("aria-pressed",String(on));b.textContent=on?"Exit focus":"Focus canvas";if(on)root.scrollIntoView({block:"start"});draw();return;}
+  if(a==="focus-workspace"){const on=root.classList.toggle("venue-focus");b.setAttribute("aria-pressed",String(on));b.textContent=on?"Exit focus":"Focus canvas";if(on){root.scrollTop=0;b.focus({preventScroll:true});}draw();return;}
   if(a==="toggle-library"||a==="toggle-properties"){const key=a==="toggle-library"?"library":"properties",hidden=root.classList.toggle("venue-hide-"+key);b.setAttribute("aria-pressed",String(!hidden));draw();return;}
   if(a==="export-panel"){const panel=q("[data-venue-export-host]");panel.hidden=!panel.hidden;b.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden){exportsPanel.refresh();panel.scrollIntoView({block:"nearest"});}return;}
   if(a==="alternatives-panel"){const panel=q("[data-alternatives-panel]");panel.hidden=!panel.hidden;b.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden){panel.scrollIntoView({block:"nearest"});if(!alternativeReady)void refreshAlternatives();}return;}
@@ -301,7 +301,18 @@ export function mountVenueEditor(host,options={}){
  canvas.addEventListener("pointermove",e=>{if(segmentStart&&(mode==="wall"||mode==="measure"||mode==="calibrate")){const p=point(e);segmentEnd=mode==="calibrate"?{x:Math.max(-100,Math.min(200,p.x)),y:Math.max(-100,Math.min(200,p.y))}:gridPoint(p);drawGuide();return;}if(!drag)return;if(drag.kind==="resize"||drag.kind==="rotate"){const p=point(e),o=drag.object;if(!selected())return;try{const next=drag.kind==="resize"?resizeFromHandle(o,p,snapEnabled?.1:0):rotateFromHandle(o,p,snapEnabled?15:0);floor().objects=floor().objects.map(item=>item.id===o.id?next:item);scheduleDraw();message(drag.kind==="resize"?next.w.toFixed(2)+" × "+next.h.toFixed(2)+" m":next.angle.toFixed(0)+"°");}catch(error){message(error.message);}return;}if(drag.kind==="pan"){pan.x=drag.pan.x-(e.clientX-drag.clientX)/drag.matrix.a;pan.y=drag.pan.y-(e.clientY-drag.clientY)/drag.matrix.d;applyViewBox();return;}const o=selected();if(!o)return;const p=point(e),x=drag.x+p.x-drag.px,y=drag.y+p.y-drag.py;o.x=Math.min(200,Math.max(-100,snapEnabled?snap(x):x));o.y=Math.min(200,Math.max(-100,snapEnabled?snap(y):y));scheduleDraw();});
  function endDrag(cancel=false){if(framePending){cancelAnimationFrame(framePending);framePending=0;}if(!drag)return;const d=drag;drag=null;if(["move","resize","rotate"].includes(d.kind)){if(cancel){restore(d.before);return;}const o=selected(),original=d.before.plan.floors.find(f=>f.id===floorId)?.objects.find(item=>item.id===o?.id);if(o&&original&&(o.x!==original.x||o.y!==original.y||o.w!==original.w||o.h!==original.h||o.angle!==original.angle)){past.push(d.before);if(past.length>50)past.shift();future=[];changed();}render();}}
  canvas.addEventListener("pointerup",()=>endDrag());canvas.addEventListener("pointercancel",()=>endDrag(true));
- root.addEventListener("keydown",e=>{if(e.target.closest("input,select,textarea,[contenteditable]")||saving||drag)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();q(e.shiftKey?'[data-action="redo"]':'[data-action="undo"]').click();}else if(e.key==="Escape"&&root.classList.contains("venue-focus")){q('[data-action="focus-workspace"]').click();}});
+ root.addEventListener("keydown",e=>{
+  if(root.classList.contains("venue-focus")&&e.key==="Tab"){
+   const items=[...root.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')].filter(el=>el.getClientRects().length&&!el.closest("[hidden]"));
+   const first=items[0],last=items.at(-1);
+   if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}
+   else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}
+  }
+  if(saving||drag)return;
+  if(e.key==="Escape"&&root.classList.contains("venue-focus")){e.preventDefault();q('[data-action="focus-workspace"]').click();return;}
+  if(e.target.closest("input,select,textarea,[contenteditable]"))return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();q(e.shiftKey?'[data-action="redo"]':'[data-action="undo"]').click();}
+ });
  canvas.addEventListener("keydown",e=>{if(e.key==="Escape"){if(drag)endDrag(true);multi=false;groupIds.clear();q('[data-action="multi"]').setAttribute("aria-pressed","false");setTool("select");render();return;}const target=e.target.closest("[data-object]");if(target&&(e.key==="Enter"||e.key===" ")){e.preventDefault();if(multi){const id=target.dataset.object;if(groupIds.has(id))groupIds.delete(id);else groupIds.add(id);selectedId=[...groupIds].at(-1)||"";}else selectedId=target.dataset.object;seatId="";render();if(seatingMode)q("[data-party]")?.focus();else props.querySelector("input")?.focus();}});
  render();paintSave();paintAlternatives(true);return {getPlan:()=>clone(plan),getAssignments:()=>clone(assignments)};
 }

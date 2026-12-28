@@ -1571,7 +1571,7 @@ function renderReports(){
   if(organizerRole!=="finance"&&approvedVenueState.status==="approved"){
     const host=document.createElement("div");root.append(host);
     const snapshot=approvedVenueState.snapshot,actor=plannerFirestore.user?.uid;
-    import("./venue-export-panel.js?v=2").then(module=>{
+    import("./venue-export-panel.js?v=3").then(module=>{
       if(!host.isConnected||currentView!=="reports"||plannerFirestore.user?.uid!==actor||organizerRole==="finance"||approvedVenueState.snapshot!==snapshot)return;
       module.mountVenueExports(host,{getSource:()=>approvedVenueState.snapshot===snapshot?snapshot:null,getGuests:()=>db.guests});
     }).catch(()=>{if(host.isConnected)host.textContent="Venue exports could not load. Reopen Reports to retry.";});
@@ -1655,7 +1655,7 @@ async function renderGuestVenueSeats(host,guest){
   try{
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id)return;
-    const module=await import("./venue-guest-panel.js?v=8");
+    const module=await import("./venue-guest-panel.js?v=9");
     let approved=null,approvedUnavailable=false;
     if(remoteActive&&state.actor){try{approved=await plannerFirestore.loadApprovedVenue(state.actor);}catch{approvedUnavailable=true;}}
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id||venueDraftSession!==state)return;
