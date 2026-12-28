@@ -1,0 +1,107 @@
+import {CATALOG,isTable,newId,clone,createPlan,createFloor,createObject,configureObject,duplicateObject,seatPositions,seatWarnings,validatePlan,inventory,snap} from "./venue-model.js?v=1";
+const NS="http://www.w3.org/2000/svg";
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function svg(tag,attrs={},text){
+ const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;
+}
+const palettes={"Tables":"#e9d8bd","Seating":"#d8e6df","Architecture":"#aeb9b5","Ceremony & reception":"#e7d5e4","Guest services":"#d8e4ed","Decorations":"#e3e8cf"};
+export function mountVenueEditor(host){
+ let plan=createPlan(),floorId=plan.floors[0].id,selectedId="",past=[],future=[],zoom=1,pan={x:0,y:0},drag=null,mode="select",snapEnabled=true;
+ const style=document.createElement("link");style.rel="stylesheet";style.href=new URL("./venue-editor.css?v=1",import.meta.url).href;
+ if(!document.querySelector('link[data-venue-editor]')){style.dataset.venueEditor="true";document.head.append(style);}
+ host.innerHTML='<section class="venue-editor"><div class="venue-note"><strong>Layout prototype</strong> · Sample dimensions only. No live guest or table records are changed. Export your draft before leaving this workspace.</div><div class="venue-toolbar"><label>Floor <select data-floor aria-label="Floor"></select></label><button data-action="add-floor">+ Floor</button><button data-action="undo">Undo</button><button data-action="redo">Redo</button><button data-action="zoom-out" aria-label="Zoom out">−</button><span data-zoom>100%</span><button data-action="zoom-in" aria-label="Zoom in">+</button><button data-action="fit">Fit</button><button data-action="pan" aria-pressed="false">Pan</button><button data-action="snap" aria-pressed="true">Grid snap</button><button data-action="export">Export draft</button><button data-action="import">Import draft</button><input data-import type="file" accept=".json,application/json" hidden></div><div class="venue-workspace"><aside class="venue-library"><h3>Wedding objects</h3><p>Select an item to place it on the plan.</p><div data-library></div></aside><div class="venue-canvas-area"><div class="venue-canvas-heading"><strong data-floor-label></strong><span data-summary></span></div><svg data-canvas viewBox="0 0 16 11" role="img" aria-label="Editable venue floor plan"></svg><div class="venue-canvas-footer"><span>1 grid square = 1 m · snap 0.1 m</span><span>Drag to move · Pan mode to navigate</span></div><p data-status role="status" aria-live="polite"></p></div><aside class="venue-properties"><h3>Properties</h3><div data-properties></div></aside></div><details class="venue-inventory"><summary>Furniture inventory</summary><div data-inventory></div></details></section>';
+ const root=host.querySelector(".venue-editor"),q=s=>root.querySelector(s),canvas=q("[data-canvas]"),props=q("[data-properties]"),status=q("[data-status]");
+ const floor=()=>plan.floors.find(f=>f.id===floorId)||plan.floors[0];
+ const selected=()=>floor().objects.find(o=>o.id===selectedId);
+ const snapshot=()=>({plan:clone(plan),floorId,selectedId});
+ function message(text){status.textContent=text;}
+ function remember(){past.push(snapshot());if(past.length>50)past.shift();future=[];}
+ function restore(s){plan=s.plan;floorId=s.floorId;selectedId=s.selectedId;zoom=1;pan={x:0,y:0};render();}
+ function action(mutator){const before=snapshot();try{mutator();past.push(before);if(past.length>50)past.shift();future=[];render();message("Draft updated.");}catch(e){plan=before.plan;floorId=before.floorId;selectedId=before.selectedId;render();message(e.message);}}
+ const categories=[...new Set(Object.values(CATALOG).map(o=>o.category))];
+ q("[data-library]").innerHTML=categories.map(cat=>'<details '+(cat==="Tables"||cat==="Architecture"?"open":"")+'><summary>'+esc(cat)+'</summary><div class="venue-object-grid">'+Object.entries(CATALOG).filter(([,s])=>s.category===cat).map(([type,s])=>'<button type="button" data-add="'+type+'">'+esc(s.label)+'</button>').join("")+'</div></details>').join("");
+ function applyViewBox(){const f=floor();const w=(f.width+1.5)/zoom,h=(f.height+1.5)/zoom;canvas.setAttribute("viewBox",[f.width/2-w/2+pan.x,f.height/2-h/2+pan.y,w,h].join(" "));q("[data-zoom]").textContent=Math.round(zoom*100)+"%";}
+ function draw(){
+  const f=floor();canvas.replaceChildren();
+  const defs=svg("defs"),pattern=svg("pattern",{id:"venue-grid",width:1,height:1,patternUnits:"userSpaceOnUse"});pattern.append(svg("path",{d:"M 1 0 H 0 V 1",fill:"none",stroke:"#b8c7c6","stroke-width":.025}));defs.append(pattern);canvas.append(defs);
+  canvas.append(svg("rect",{x:0,y:0,width:f.width,height:f.height,fill:"#fffdf8",stroke:"#556d67","stroke-width":.045}),svg("rect",{x:0,y:0,width:f.width,height:f.height,fill:"url(#venue-grid)","pointer-events":"none"}));
+  canvas.append(svg("text",{x:f.width/2,y:-.22,"font-size":.22,"text-anchor":"middle",fill:"#47635b"},f.width.toFixed(2)+" m"));
+  canvas.append(svg("text",{x:-.28,y:f.height/2,"font-size":.22,"text-anchor":"middle",fill:"#47635b",transform:"rotate(-90 -.28 "+f.height/2+")"},f.height.toFixed(2)+" m"));
+  for(const o of f.objects){
+   const g=svg("g",{"data-object":o.id,transform:"translate("+o.x+" "+o.y+") rotate("+o.angle+")",class:o.id===selectedId?"venue-selected":"",tabindex:0,role:"button","aria-label":o.label+", "+o.seats.length+" seats"});
+   const fill=palettes[CATALOG[o.type].category]||"#d9e1d6",stroke=o.id===selectedId?"#327c70":"#647d74";
+   const attrs={fill,stroke,"stroke-width":o.id===selectedId?.055:.027};
+   if(["round","oval"].includes(o.type))g.append(svg("ellipse",{cx:0,cy:0,rx:o.w/2,ry:o.h/2,...attrs}));
+   else g.append(svg("rect",{x:-o.w/2,y:-o.h/2,width:o.w,height:o.h,rx:Math.min(.08,o.h/4),...attrs}));
+   if(o.type==="stairs"){for(let i=1;i<8;i++)g.append(svg("path",{d:"M "+(-o.w/2)+" "+(-o.h/2+i*o.h/8)+" h "+o.w,stroke:"#647d74","stroke-width":.025,"pointer-events":"none"}));}
+   if(o.type==="door")g.append(svg("path",{d:"M "+(-o.w/2)+" 0 v "+o.w+" a "+o.w+" "+o.w+" 0 0 0 "+o.w+" "+(-o.w),fill:"none",stroke:"#647d74","stroke-width":.025,"stroke-dasharray":".08 .05","pointer-events":"none"}));
+   if(isTable(o.type))for(const s of seatPositions(o)){
+    const chair=svg("g",{transform:"translate("+s.x+" "+s.y+") rotate("+s.angle+")","data-seat":s.id});
+    chair.append(svg("rect",{x:-o.chairWidth/2,y:-o.chairDepth/2,width:o.chairWidth,height:o.chairDepth,rx:.06,fill:"#dce8dd",stroke,"stroke-width":.025}),svg("path",{d:"M "+(-o.chairWidth*.35)+" "+(-o.chairDepth*.35)+" h "+o.chairWidth*.7,stroke,"stroke-width":.035}),svg("text",{x:0,y:.055,"font-size":.16,"text-anchor":"middle",fill:"#385149","pointer-events":"none"},s.number));
+    g.append(chair);
+   }
+   if(!["wall","window","door","entrance","chair","column"].includes(o.type)){
+    const label=svg("text",{x:0,y:.04,"font-size":Math.min(.24,o.h*.28,o.w/Math.max(5,o.label.length)*1.55),"text-anchor":"middle",fill:"#354d44","pointer-events":"none"},o.label);g.append(label);
+   }
+   if(o.locked)g.append(svg("text",{x:0,y:-o.h/2-.12,"font-size":.17,"text-anchor":"middle",fill:"#57665e","pointer-events":"none"},"Locked"));
+   canvas.append(g);
+  }
+  applyViewBox();
+ }
+ function field(name,label,value,min,max,step=".1",disabled=false){return '<label>'+esc(label)+'<input name="'+name+'" type="number" value="'+esc(value)+'" min="'+min+'" max="'+max+'" step="'+step+'" required '+(disabled?"disabled":"")+'></label>';}
+ function renderProps(){
+  const f=floor(),o=selected();
+  if(!o){props.innerHTML='<form data-floor-form><label>Floor name<input name="name" maxlength="80" value="'+esc(f.name)+'" required></label><div class="venue-fields">'+field("width","Width (m)",f.width,2,100)+field("height","Length (m)",f.height,2,100)+'</div><button type="submit">Apply floor dimensions</button></form><p>Select an object to adjust its size, rotation and chairs.</p>';return;}
+  const table=isTable(o.type),seated=CATALOG[o.type].capacity!==undefined,round=["round","square"].includes(o.type),sideAllowed=table&&!["round","oval"].includes(o.type);
+  props.innerHTML='<form data-object-form><label>Object name<input name="label" maxlength="80" value="'+esc(o.label)+'" required></label><div class="venue-fields">'+field("w",o.type==="round"?"Diameter (m)":"Width (m)",o.w,.05,100,".01")+field("h","Length (m)",o.h,.05,100,".01",round)+field("x","X (m)",o.x,-100,200,".01")+field("y","Y (m)",o.y,-100,200,".01")+field("angle","Rotation (°)",o.angle,0,360,"1")+'</div>'+
+   (seated?'<fieldset><legend>Seating</legend><div class="venue-fields">'+field("capacity","Seat count",o.seats.length,0,o.type==="chair"?1:100,"1",o.arrangement==="sides")+field("chairWidth","Chair width (m)",o.chairWidth,.2,1.5,".01")+field("chairDepth","Chair depth (m)",o.chairDepth,.2,1.5,".01")+field("seatGap","Table gap (m)",o.seatGap,0,2,".01")+'</div>'+(sideAllowed?'<label>Chair arrangement<select name="arrangement"><option value="auto" '+(o.arrangement==="auto"?"selected":"")+'>Automatic</option><option value="sides" '+(o.arrangement==="sides"?"selected":"")+'>Per side</option></select></label><div data-sides class="venue-fields" '+(o.arrangement==="sides"?"":"hidden")+'>'+["Top","Bottom","Left end","Right end"].map((l,i)=>field("side"+i,l,o.sides[i],0,100,"1")).join("")+'</div>':"")+'</fieldset>':"")+
+   '<label class="venue-check"><input type="checkbox" name="locked" '+(o.locked?"checked":"")+'> Lock position</label><button type="submit">Apply changes</button><div class="venue-object-actions"><button type="button" data-action="duplicate">Duplicate</button><button type="button" data-action="delete">Remove</button></div></form>'+seatWarnings(o).map(w=>'<p class="venue-warning">'+esc(w)+'</p>').join("");
+ }
+ function render(){
+  const f=floor();floorId=f.id;q("[data-floor]").innerHTML=plan.floors.map(fl=>'<option value="'+esc(fl.id)+'" '+(fl.id===f.id?"selected":"")+'>'+esc(fl.name)+'</option>').join("");
+  q("[data-floor-label]").textContent=f.name+" · "+f.width.toFixed(2)+" × "+f.height.toFixed(2)+" m";
+  q("[data-summary]").textContent=f.objects.length+" objects · "+f.objects.reduce((n,o)=>n+o.seats.length,0)+" seats";
+  q('[data-action="undo"]').disabled=!past.length;q('[data-action="redo"]').disabled=!future.length;
+  q("[data-inventory]").innerHTML=inventory(plan).map(g=>'<div>'+esc(g.label)+' · '+g.w.toFixed(2)+' × '+g.h.toFixed(2)+' m · '+g.capacity+' seats <strong>× '+g.quantity+'</strong></div>').join("")||"No furniture placed yet.";
+  draw();renderProps();
+ }
+ function point(event){const p=canvas.createSVGPoint();p.x=event.clientX;p.y=event.clientY;return p.matrixTransform(canvas.getScreenCTM().inverse());}
+ root.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b||!root.contains(b))return;
+  if(b.dataset.add){action(()=>{const f=floor(),o=createObject(b.dataset.add,f.width/2,f.height/2);if(f.objects.length>=500)throw Error("Floor object limit reached.");if(isTable(o.type))o.label="T"+String(plan.floors.flatMap(x=>x.objects).filter(x=>isTable(x.type)).length+1).padStart(2,"0");f.objects.push(o);selectedId=o.id;});return;}
+  const a=b.dataset.action;if(!a)return;
+  if(a==="add-floor")action(()=>{if(plan.floors.length>=12)throw Error("Floor limit reached.");const f=createFloor("Floor "+(plan.floors.length+1));plan.floors.push(f);floorId=f.id;selectedId="";zoom=1;pan={x:0,y:0};});
+  if(a==="undo"&&past.length){future.push(snapshot());restore(past.pop());}
+  if(a==="redo"&&future.length){past.push(snapshot());restore(future.pop());}
+  if(a==="zoom-in"||a==="zoom-out"){zoom=Math.min(6,Math.max(.4,zoom*(a==="zoom-in"?1.25:.8)));applyViewBox();}
+  if(a==="fit"){zoom=1;pan={x:0,y:0};applyViewBox();}
+  if(a==="pan"){mode=mode==="pan"?"select":"pan";b.setAttribute("aria-pressed",String(mode==="pan"));canvas.classList.toggle("is-panning",mode==="pan");}
+  if(a==="snap"){snapEnabled=!snapEnabled;b.setAttribute("aria-pressed",String(snapEnabled));}
+  if(a==="duplicate"&&selected())action(()=>{if(floor().objects.length>=500)throw Error("Floor object limit reached.");const o=duplicateObject(selected());floor().objects.push(o);selectedId=o.id;});
+  if(a==="delete"&&selected())action(()=>{if(selected().locked)throw Error("Unlock this object before removing it.");floor().objects=floor().objects.filter(o=>o.id!==selectedId);selectedId="";});
+  if(a==="export"){const url=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="wedding-venue-draft.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);message("Draft exported. Keep this file to continue later.");}
+  if(a==="import")q("[data-import]").click();
+ });
+ q("[data-floor]").addEventListener("change",e=>{floorId=e.target.value;selectedId="";zoom=1;pan={x:0,y:0};render();});
+ q("[data-import]").addEventListener("change",async e=>{const file=e.target.files[0];e.target.value="";if(!file)return;try{if(file.size>5e6)throw Error("Draft file is too large.");const imported=validatePlan(JSON.parse(await file.text()));action(()=>{plan=imported;floorId=plan.floors[0].id;selectedId="";zoom=1;pan={x:0,y:0};});message("Draft imported.");}catch(err){message("Import failed: "+err.message);}});
+ props.addEventListener("change",e=>{if(e.target.name==="arrangement"){const manual=e.target.value==="sides";props.querySelector("[data-sides]").hidden=!manual;props.querySelector('[name="capacity"]').disabled=manual;}});
+ props.addEventListener("submit",e=>{e.preventDefault();const form=e.target,data=new FormData(form);action(()=>{
+  if(form.hasAttribute("data-floor-form")){const f=floor(),next=createFloor(data.get("name"),data.get("width"),data.get("height"),f.id);Object.assign(f,{name:next.name,width:next.width,height:next.height});return;}
+  const o=selected();if(!o)return;const patch={label:data.get("label"),w:Number(data.get("w")),h:data.has("h")?Number(data.get("h")):o.h,x:Number(data.get("x")),y:Number(data.get("y")),angle:Number(data.get("angle")),locked:data.has("locked")};
+  if(o.locked&&(patch.x!==o.x||patch.y!==o.y||patch.angle!==o.angle)&&patch.locked)throw Error("Unlock before moving or rotating.");
+  if(data.has("capacity"))patch.capacity=Number(data.get("capacity"));
+  if(data.has("chairWidth"))Object.assign(patch,{chairWidth:Number(data.get("chairWidth")),chairDepth:Number(data.get("chairDepth")),seatGap:Number(data.get("seatGap")),arrangement:data.get("arrangement")||"auto",sides:[0,1,2,3].map(i=>Number(data.get("side"+i)))});
+  floor().objects=floor().objects.map(item=>item.id===o.id?configureObject(o,patch):item);
+ });});
+ canvas.addEventListener("pointerdown",e=>{
+  if(e.button!==0)return;const p=point(e);
+  if(mode==="pan"){drag={kind:"pan",clientX:e.clientX,clientY:e.clientY,pan:{...pan},matrix:canvas.getScreenCTM()};canvas.setPointerCapture(e.pointerId);return;}
+  const target=e.target.closest("[data-object]");selectedId=target?.dataset.object||"";const o=selected();draw();renderProps();
+  if(o&&!o.locked){drag={kind:"move",before:snapshot(),x:o.x,y:o.y,px:p.x,py:p.y};canvas.setPointerCapture(e.pointerId);}
+ });
+ canvas.addEventListener("pointermove",e=>{if(!drag)return;if(drag.kind==="pan"){pan.x=drag.pan.x-(e.clientX-drag.clientX)/drag.matrix.a;pan.y=drag.pan.y-(e.clientY-drag.clientY)/drag.matrix.d;applyViewBox();return;}const o=selected();if(!o)return;const p=point(e),x=drag.x+p.x-drag.px,y=drag.y+p.y-drag.py;o.x=Math.min(200,Math.max(-100,snapEnabled?snap(x):x));o.y=Math.min(200,Math.max(-100,snapEnabled?snap(y):y));draw();});
+ function endDrag(cancel=false){if(!drag)return;const d=drag;drag=null;if(d.kind==="move"){if(cancel){restore(d.before);return;}const o=selected();if(o&&(o.x!==d.x||o.y!==d.y)){past.push(d.before);if(past.length>50)past.shift();future=[];}render();}}
+ canvas.addEventListener("pointerup",()=>endDrag());canvas.addEventListener("pointercancel",()=>endDrag(true));
+ canvas.addEventListener("keydown",e=>{const target=e.target.closest("[data-object]");if(target&&(e.key==="Enter"||e.key===" ")){e.preventDefault();selectedId=target.dataset.object;render();props.querySelector("input")?.focus();}});
+ render();return {getPlan:()=>clone(plan)};
+}

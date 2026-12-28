@@ -1,0 +1,23 @@
+.venue-editor{color:#344b42;display:grid;gap:12px;min-width:0}
+.venue-editor button,.venue-editor select,.venue-editor input{font:inherit;min-height:38px;border:1px solid #c5d2c9;border-radius:7px;background:#fffdf8;color:#344b42;padding:7px 9px;min-width:0}
+.venue-editor button{cursor:pointer;font-size:12px;font-weight:650}.venue-editor button:disabled{opacity:.45;cursor:default}.venue-editor button[aria-pressed=true]{background:#dce9df;border-color:#7b9e87}
+.venue-editor :is(button,input,select,summary):focus-visible{outline:2px solid #487c6b;outline-offset:2px}
+.venue-note{padding:10px 12px;background:#f3eee0;border:1px solid #dfd2b8;border-radius:8px;font-size:13px}
+.venue-toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:9px;background:#f8faf6;border:1px solid #d9e2da;border-radius:9px}
+.venue-toolbar label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:650}.venue-toolbar [data-zoom]{font-size:12px;min-width:44px;text-align:center}
+.venue-workspace{display:grid;grid-template-columns:minmax(135px,185px) minmax(0,1fr) minmax(175px,245px);gap:9px;align-items:stretch}
+.venue-library,.venue-properties,.venue-canvas-area,.venue-inventory{background:#fffdf8;border:1px solid #d9e2da;border-radius:9px;padding:11px;min-width:0}
+.venue-editor h3{font-size:15px;margin:0 0 9px}.venue-editor p{font-size:12px;line-height:1.5;margin:5px 0 10px}
+.venue-library,.venue-properties{max-height:640px;overflow:auto}.venue-library details{margin:7px 0}.venue-library summary{font-size:12px;font-weight:700;cursor:pointer;padding:5px 0}
+.venue-object-grid{display:grid;grid-template-columns:1fr;gap:5px}.venue-object-grid button{text-align:left}
+.venue-canvas-area{display:flex;flex-direction:column;min-height:450px;background:#eaf0ee;padding:9px}
+.venue-canvas-heading,.venue-canvas-footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#51675e;padding:5px}
+.venue-canvas-area svg[data-canvas]{width:100%;height:clamp(350px,55vh,600px);background:#dce7e4;border-radius:5px;touch-action:none;user-select:none;display:block;flex:1}
+.venue-canvas-area svg [data-object]{cursor:grab}.venue-canvas-area svg.is-panning{cursor:move}.venue-canvas-area svg [data-object]:focus{outline:none;filter:drop-shadow(0 0 .06px #23796a)}
+.venue-properties form,.venue-properties label{display:grid;gap:5px;font-size:12px}.venue-properties form{gap:9px}.venue-properties input,.venue-properties select{width:100%}
+.venue-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.venue-editor [hidden]{display:none!important}.venue-properties fieldset{border:1px solid #d9e2da;border-radius:7px;margin:0;padding:8px;min-width:0}.venue-properties legend{font-size:12px;font-weight:700}
+.venue-properties .venue-check{display:flex;align-items:center;gap:8px}.venue-check input{width:auto;min-height:20px}.venue-object-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.venue-warning{background:#fff1d9;padding:8px;border-radius:6px;color:#755320}.venue-inventory summary{cursor:pointer;font-weight:650;font-size:14px}.venue-inventory [data-inventory]{display:grid;gap:6px;margin-top:10px;font-size:12px}.venue-inventory [data-inventory] div{display:flex;justify-content:space-between;gap:8px}
+.venue-editor [data-status]{min-height:18px;margin:3px 0 0;color:#365e49}
+@media(max-width:1120px){.venue-workspace{grid-template-columns:minmax(135px,175px) minmax(0,1fr)}.venue-properties{grid-column:1/-1;max-height:none}.venue-properties form{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.venue-properties fieldset{grid-column:1/-1}}
+@media(max-width:650px){.venue-workspace{display:flex;flex-direction:column}.venue-canvas-area{order:-1;min-height:360px}.venue-canvas-area svg[data-canvas]{height:350px;min-height:350px}.venue-library{max-height:240px}.venue-object-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.venue-editor :is(button,input,select){min-height:44px}.venue-properties form{grid-template-columns:1fr}.venue-properties input,.venue-properties select{font-size:16px}}
