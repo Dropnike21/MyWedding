@@ -27,3 +27,5 @@ If a save conflicts or cloud access is unavailable, retain the in-memory draft, 
 ## Draft seating milestone
 
 The editor reads minimal guest fields from the authorized Studio session, supports selecting individual chairs and assigning a remaining party to free seats at one object, and stores only guest and seat IDs in the private revisioned draft. Geometry JSON exports intentionally exclude assignments. Occupied seats cannot disappear without explicit release; import warns before clearing draft assignments. RSVP status is advisory and never silently releases seats. The official Guest List and existing table records remain unchanged. Guest assignments are not yet authoritative, and concurrent official edits require a separate transactional publication/migration design.
+
+Browser coverage exercises synthetic parties on desktop and mobile, occupied-chair protection, release and undo, and separate geometry and assignment payloads. No private data is used in automated fixtures.

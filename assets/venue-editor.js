@@ -150,6 +150,6 @@ export function mountVenueEditor(host,options={}){
  canvas.addEventListener("pointermove",e=>{if(!drag)return;if(drag.kind==="pan"){pan.x=drag.pan.x-(e.clientX-drag.clientX)/drag.matrix.a;pan.y=drag.pan.y-(e.clientY-drag.clientY)/drag.matrix.d;applyViewBox();return;}const o=selected();if(!o)return;const p=point(e),x=drag.x+p.x-drag.px,y=drag.y+p.y-drag.py;o.x=Math.min(200,Math.max(-100,snapEnabled?snap(x):x));o.y=Math.min(200,Math.max(-100,snapEnabled?snap(y):y));draw();});
  function endDrag(cancel=false){if(!drag)return;const d=drag;drag=null;if(d.kind==="move"){if(cancel){restore(d.before);return;}const o=selected();if(o&&(o.x!==d.x||o.y!==d.y)){past.push(d.before);if(past.length>50)past.shift();future=[];changed();}render();}}
  canvas.addEventListener("pointerup",()=>endDrag());canvas.addEventListener("pointercancel",()=>endDrag(true));
- canvas.addEventListener("keydown",e=>{const target=e.target.closest("[data-object]");if(target&&(e.key==="Enter"||e.key===" ")){e.preventDefault();selectedId=target.dataset.object;render();props.querySelector("input")?.focus();}});
+ canvas.addEventListener("keydown",e=>{const target=e.target.closest("[data-object]");if(target&&(e.key==="Enter"||e.key===" ")){e.preventDefault();selectedId=target.dataset.object;seatId="";render();if(seatingMode)q("[data-party]")?.focus();else props.querySelector("input")?.focus();}});
  render();paintSave();return {getPlan:()=>clone(plan),getAssignments:()=>clone(assignments)};
 }

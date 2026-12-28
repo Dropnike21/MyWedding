@@ -172,7 +172,7 @@ export function validateDraftAssignments(plan,raw){
  if(!Array.isArray(raw)||raw.length>2000)throw Error("Invalid draft assignments.");
  const catalog=seatCatalog(plan),used=new Set();
  return raw.map(a=>{
-  if(typeof a?.guestId!=="string"||!a.guestId||a.guestId.length>160||!catalog.has(a.seatId))throw Error("Invalid or missing assigned seat.");
+  if(typeof a?.guestId!=="string"||!a.guestId||a.guestId.length>160||!catalog.has(a.seatId))throw Error("Invalid or missing assigned seat. Release occupied chairs before removing them.");
   if(used.has(a.seatId))throw Error("Seat is already assigned.");
   used.add(a.seatId);return {seatId:a.seatId,guestId:a.guestId};
  });

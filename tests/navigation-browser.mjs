@@ -377,6 +377,59 @@ try{
   await page.close();
   console.log("PASS venue geometry editor",width);
  }
+ // Interactive draft seating: synthetic parties only.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const mod=await import("/assets/venue-editor.js");
+    window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"),{
+      guests:[{id:"g1",name:"Example Family",seats:3,rsvp:"Yes",confirmed:2},{id:"g2",name:"Example Friend",seats:1,rsvp:"Pending"}],
+      save:async(plan,assignments)=>{window.__savedAssignments=assignments;window.__savedGeometry=plan;}
+    });
+  });
+  await page.locator('[data-add="round"]').click();
+  await page.locator('[data-action="seating"]').click();
+  await page.locator("[data-party]").selectOption("g1");
+  await page.locator("[data-select-seat]").first().click();
+  await page.locator('[data-action="assign-seat"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="assign-party"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),3);
+  await page.locator("[data-party]").selectOption("g2");
+  await page.locator("[data-select-seat]").first().click();
+  assert.ok(await page.locator('[data-action="assign-seat"]').isDisabled());
+  await page.locator("[data-select-seat]").nth(3).click();
+  await page.locator('[data-action="assign-seat"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),4);
+  assert.match(await page.locator("[data-seating-summary]").textContent(),/4 \/ 8 seats assigned/);
+  await page.locator('[data-action="delete"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),1);
+  assert.match(await page.locator("[data-status]").textContent(),/missing assigned seat/);
+  await page.locator('[name="capacity"]').fill("2");
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-seat]').count(),8);
+  await page.locator('[data-action="release-seat"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),3);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),4);
+  await page.locator('[data-action="save"]').click();
+  await page.waitForFunction(()=>window.__savedAssignments?.length===4);
+  assert.equal(await page.evaluate(()=>Object.hasOwn(window.__savedGeometry,"assignments")),false);
+  await page.close();
+  console.log("PASS draft seating assignment and removal protection",width);
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){
