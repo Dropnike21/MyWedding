@@ -119,7 +119,7 @@ export function seatWarnings(o){
 export function validatePlan(raw){
  if(raw?.version!==1||!Array.isArray(raw.floors)||raw.floors.length<1||raw.floors.length>12)throw Error("Invalid venue plan.");
  const ids=new Set();const id=v=>{if(typeof v!=="string"||!v||v.length>100||ids.has(v))throw Error("Invalid or duplicate ID.");ids.add(v);return v;};
- return {version:1,presets:[],floors:raw.floors.map(f=>{
+ const result={version:1,presets:[],floors:raw.floors.map(f=>{
   const floor=createFloor(f.name,f.width,f.height,id(f.id));
   if(!Array.isArray(f.objects)||f.objects.length>500)throw Error("Too many objects.");
   floor.objects=f.objects.map(o=>{
@@ -133,6 +133,10 @@ export function validatePlan(raw){
   });
   return floor;
  })};
+ if(raw.presets!==undefined&&!Array.isArray(raw.presets))throw Error("Invalid furniture presets.");
+ if((raw.presets||[]).length>50)throw Error("Too many furniture presets.");
+ result.presets=(raw.presets||[]).map(p=>({id:id(p.id),name:cleanLabel(p.name,"Furniture preset"),spec:normalizePreset(p.spec)}));
+ return result;
 }
 
 // Assignment primitives for the future approved seating model. They never
@@ -227,4 +231,36 @@ export function previewLegacySeating(plan,assignments,guests,tables){
   rows.push(row);
  }
  return {rows,assignments:next,added:next.length-assignments.length};
+}
+
+export function segmentMeasure(a,b){
+ const x=finite(a.x,-100,200,"Start X"),y=finite(a.y,-100,200,"Start Y"),ex=finite(b.x,-100,200,"End X"),ey=finite(b.y,-100,200,"End Y");
+ return {x:(x+ex)/2,y:(y+ey)/2,length:Math.hypot(ex-x,ey-y),angle:Math.atan2(ey-y,ex-x)*180/Math.PI};
+}
+export function wallFromPoints(a,b,thickness=.2){
+ const s=segmentMeasure(a,b);
+ if(s.length<.1)throw Error("Draw a wall at least 10 cm long.");
+ return createObject("wall",s.x,s.y,{w:s.length,h:thickness,angle:s.angle});
+}
+function normalizePreset(spec){
+ if(!spec||!CATALOG[spec.type])throw Error("Invalid furniture preset.");
+ const o=createObject(spec.type,0,0,{w:spec.w,h:spec.h,angle:spec.angle,chairWidth:spec.chairWidth,chairDepth:spec.chairDepth,seatGap:spec.seatGap,arrangement:spec.arrangement,sides:spec.sides,capacity:spec.capacity});
+ return {type:o.type,w:o.w,h:o.h,angle:o.angle,chairWidth:o.chairWidth,chairDepth:o.chairDepth,seatGap:o.seatGap,arrangement:o.arrangement,sides:o.sides,capacity:o.seats.length};
+}
+export function createPreset(o,name){
+ return {id:newId(),name:cleanLabel(name,o.label),spec:normalizePreset({...o,capacity:o.seats.length})};
+}
+export function instantiatePreset(p,x,y){
+ const spec=normalizePreset(p.spec);
+ return createObject(spec.type,x,y,{...spec,label:p.name,locked:false});
+}
+export function moveObjectToFloor(plan,objectId,targetFloorId){
+ const source=plan.floors.find(f=>f.objects.some(o=>o.id===objectId)),target=plan.floors.find(f=>f.id===targetFloorId);
+ if(!source||!target)throw Error("Floor or object not found.");
+ const object=source.objects.find(o=>o.id===objectId);
+ if(source===target)return;
+ if(object.locked)throw Error("Unlock the object before moving floors.");
+ if(target.objects.length>=500)throw Error("Target floor is full.");
+ source.objects=source.objects.filter(o=>o.id!==objectId);
+ target.objects.push({...object,x:Math.max(0,Math.min(target.width,object.x)),y:Math.max(0,Math.min(target.height,object.y))});
 }

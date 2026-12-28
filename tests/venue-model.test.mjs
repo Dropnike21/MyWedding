@@ -80,3 +80,30 @@ test("legacy migration is a preview, skips ambiguity, declined parties and insuf
  assert.match(result.rows[3].reason,/No matching/);assert.match(result.rows[4].reason,/Declined/);
  assert.equal(m.previewLegacySeating(p,result.assignments,guests,tables).added,0);
 });
+
+test("architectural segments use real distance, midpoint and rotation",()=>{
+ const a={x:1,y:2},b={x:4,y:6},w=m.wallFromPoints(a,b,.15);
+ assert.equal(w.w,5);assert.equal(w.h,.15);assert.equal(w.x,2.5);assert.equal(w.y,4);
+ assert.ok(Math.abs(w.angle-53.130102354)<.00001);
+ assert.throws(()=>m.wallFromPoints(a,a),/10 cm/);
+});
+test("reusable presets retain dimensions and side counts, not occupied seat IDs",()=>{
+ const p=m.createPlan(),o=m.createObject("banquet",3,3,{w:4,h:.9,arrangement:"sides",sides:[6,4,1,0]});
+ const preset=m.createPreset(o,"Long family table");p.presets.push(preset);
+ const roundTrip=m.validatePlan(JSON.parse(JSON.stringify(p)));
+ assert.deepEqual(roundTrip.presets,p.presets);
+ const a=m.instantiatePreset(preset,5,5),b=m.instantiatePreset(preset,7,7);
+ assert.equal(a.w,4);assert.deepEqual(a.sides,[6,4,1,0]);assert.equal(a.seats.length,11);
+ assert.ok(a.seats.every(s=>!o.seats.some(t=>s.id===t.id)&&!b.seats.some(t=>s.id===t.id)));
+ assert.equal(a.locked,false);
+});
+test("moving furniture to another floor retains seat identity and assignment",()=>{
+ const p=m.createPlan(),o=m.createObject("round",4,4),f=m.createFloor("Upper floor",8,8);
+ p.floors[0].objects.push(o);p.floors.push(f);
+ const a=[{guestId:"g1",seatId:o.seats[0].id}];
+ m.moveObjectToFloor(p,o.id,f.id);
+ assert.equal(p.floors[0].objects.length,0);assert.deepEqual(f.objects[0].seats,o.seats);
+ assert.equal(m.guestSeatLocations(p,a,"g1")[0].floorName,"Upper floor");
+ assert.deepEqual(m.validateDraftAssignments(p,a),a);
+ f.objects[0].locked=true;assert.throws(()=>m.moveObjectToFloor(p,o.id,p.floors[0].id),/Unlock/);
+});
