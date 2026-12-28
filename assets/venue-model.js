@@ -1,0 +1,136 @@
+// Pure geometry and stable identifiers. Units are meters, angles degrees.
+export const CATALOG=Object.freeze({
+ round:{label:"Round table",category:"Tables",w:1.5,h:1.5,capacity:8},
+ square:{label:"Square table",category:"Tables",w:1.2,h:1.2,capacity:4},
+ rectangle:{label:"Rectangular table",category:"Tables",w:1.8,h:.75,capacity:6},
+ banquet:{label:"Long banquet table",category:"Tables",w:3,h:.9,capacity:12},
+ oval:{label:"Oval table",category:"Tables",w:2.4,h:1.2,capacity:8},
+ sweetheart:{label:"Sweetheart table",category:"Tables",w:1.2,h:.6,capacity:2},
+ presidential:{label:"Presidential table",category:"Tables",w:4.8,h:.9,capacity:8},
+ chair:{label:"Chair",category:"Seating",w:.48,h:.48,capacity:1},
+ bench:{label:"Bench",category:"Seating",w:1.8,h:.5,capacity:3},
+ wall:{label:"Wall",category:"Architecture",w:4,h:.2},
+ door:{label:"Door",category:"Architecture",w:1,h:.15},
+ entrance:{label:"Entrance",category:"Architecture",w:2,h:.2},
+ window:{label:"Window",category:"Architecture",w:1.5,h:.15},
+ column:{label:"Column",category:"Architecture",w:.45,h:.45},
+ stairs:{label:"Stairs",category:"Architecture",w:1.5,h:3},
+ elevator:{label:"Elevator",category:"Architecture",w:1.6,h:1.6},
+ stage:{label:"Stage",category:"Ceremony & reception",w:5,h:2.5},
+ arch:{label:"Wedding arch",category:"Ceremony & reception",w:2,h:.6},
+ aisle:{label:"Aisle",category:"Ceremony & reception",w:1.5,h:6},
+ dance:{label:"Dance floor",category:"Ceremony & reception",w:4,h:4},
+ screen:{label:"LED screen",category:"Ceremony & reception",w:3,h:.3},
+ dj:{label:"DJ booth",category:"Ceremony & reception",w:1.5,h:.8},
+ buffet:{label:"Buffet station",category:"Guest services",w:2.4,h:.8},
+ registration:{label:"Registration",category:"Guest services",w:1.5,h:.7},
+ gifts:{label:"Gift table",category:"Guest services",w:1.2,h:.6},
+ cake:{label:"Cake table",category:"Guest services",w:.9,h:.9},
+ booth:{label:"Photo booth",category:"Guest services",w:2,h:2},
+ restroom:{label:"Restroom",category:"Guest services",w:2,h:2},
+ floral:{label:"Floral stand",category:"Decorations",w:.5,h:.5}
+});
+export const isTable=type=>CATALOG[type]?.category==="Tables";
+export const newId=()=>crypto.randomUUID();
+export const clone=value=>structuredClone(value);
+const finite=(v,min,max,label)=>{const n=Number(v);if(!Number.isFinite(n)||n<min||n>max)throw Error(label+" must be between "+min+" and "+max+".");return n;};
+const integer=(v,min,max,label)=>{const n=finite(v,min,max,label);if(!Number.isInteger(n))throw Error(label+" must be a whole number.");return n;};
+const cleanLabel=(v,fallback)=>String(v||fallback).trim().slice(0,80)||fallback;
+export function createFloor(name="Ground floor",width=15,height=10,id=newId()){
+ return {id,name:cleanLabel(name,"Floor"),width:finite(width,2,100,"Floor width"),height:finite(height,2,100,"Floor length"),objects:[]};
+}
+export function createPlan(){return {version:1,floors:[createFloor()],presets:[]};}
+function defaultSides(type,n){
+ if(type==="sweetheart"||type==="presidential")return [n,0,0,0];
+ const ends=n>=6?2:0,rest=n-ends;
+ return [Math.ceil(rest/2),Math.floor(rest/2),ends/2,ends/2];
+}
+export function createObject(type,x,y,options={}){
+ const spec=CATALOG[type];if(!spec)throw Error("Unknown object type.");
+ const base={id:newId(),type,label:spec.label,x,y,w:spec.w,h:spec.h,angle:0,locked:false,chairWidth:.48,chairDepth:.48,seatGap:.12,arrangement:"auto",sides:defaultSides(type,spec.capacity||0),seats:[]};
+ return configureObject(base,{capacity:spec.capacity||0,...options});
+}
+export function configureObject(object,patch={}){
+ const next={...clone(object),...patch,id:object.id,type:object.type};
+ if(!CATALOG[next.type])throw Error("Unknown object type.");
+ next.label=cleanLabel(next.label,CATALOG[next.type].label);
+ next.w=finite(next.w,.05,100,"Width");next.h=finite(next.h,.05,100,"Length");
+ if(next.type==="round"||next.type==="square")next.h=next.w;
+ next.x=finite(next.x,-100,200,"X");next.y=finite(next.y,-100,200,"Y");
+ next.angle=((finite(next.angle,-3600,3600,"Rotation")%360)+360)%360;
+ next.chairWidth=finite(next.chairWidth,.2,1.5,"Chair width");
+ next.chairDepth=finite(next.chairDepth,.2,1.5,"Chair depth");
+ next.seatGap=finite(next.seatGap,0,2,"Table clearance");
+ next.arrangement=next.arrangement==="sides"&&isTable(next.type)&&!["round","oval"].includes(next.type)?"sides":"auto";
+ const max=CATALOG[next.type].capacity===undefined?0:next.type==="chair"?1:100;
+ let capacity=integer(patch.capacity??next.seats.length,0,max,"Seat count");
+ if(next.arrangement==="sides"){
+  if(!Array.isArray(next.sides)||next.sides.length!==4)throw Error("Specify four chair counts.");
+  next.sides=next.sides.map(n=>integer(n,0,100,"Side count"));capacity=integer(next.sides.reduce((a,b)=>a+b,0),0,max,"Seat count");
+ }else next.sides=defaultSides(next.type,capacity);
+ // Existing seat IDs stay attached to the same ordinal on resize/rotation.
+ const seats=object.seats||[];
+ next.seats=Array.from({length:capacity},(_,i)=>({id:seats[i]?.id||newId(),number:i+1}));
+ delete next.capacity;
+ return next;
+}
+export function duplicateObject(object,x=object.x+.5,y=object.y+.5){
+ return configureObject({...clone(object),id:newId(),label:object.label+" copy",x,y,seats:[]},{capacity:object.seats.length});
+}
+export function seatPositions(o){
+ const n=o.seats.length;if(!n)return [];
+ const out=[],offset=o.seatGap+o.chairDepth/2;
+ const put=(x,y,angle)=>{const seat=o.seats[out.length];if(seat)out.push({...seat,x,y,angle});};
+ if(!isTable(o.type)){
+  for(let i=0;i<n;i++)put((i+.5)*o.w/n-o.w/2,0,0);
+ }else if(["round","oval"].includes(o.type)){
+  for(let i=0;i<n;i++){const a=i*2*Math.PI/n-Math.PI/2;put(Math.cos(a)*(o.w/2+offset),Math.sin(a)*(o.h/2+offset),a*180/Math.PI+90);}
+ }else{
+  const sides=o.arrangement==="sides"?o.sides:defaultSides(o.type,n);
+  sides.forEach((count,side)=>{
+   for(let i=0;i<count;i++){
+    const t=(i+.5)/count-.5;
+    if(side===0)put(t*o.w,-o.h/2-offset,0);
+    if(side===1)put(t*o.w,o.h/2+offset,180);
+    if(side===2)put(-o.w/2-offset,t*o.h,-90);
+    if(side===3)put(o.w/2+offset,t*o.h,90);
+   }
+  });
+ }
+ return out;
+}
+export function snap(value,step=.1){return Math.round(value/step)*step;}
+export function inventory(plan){
+ const groups=new Map();
+ for(const f of plan.floors)for(const o of f.objects){
+  const key=[o.type,o.w,o.h,o.seats.length].join(":");
+  if(!groups.has(key))groups.set(key,{label:CATALOG[o.type].label,w:o.w,h:o.h,capacity:o.seats.length,quantity:0});
+  groups.get(key).quantity++;
+ }
+ return [...groups.values()];
+}
+export function seatWarnings(o){
+ const seats=seatPositions(o);
+ for(let i=0;i<seats.length;i++)for(let j=i+1;j<seats.length;j++){
+  if(Math.hypot(seats[i].x-seats[j].x,seats[i].y-seats[j].y)<o.chairWidth-.001)return ["Chairs may be too close. Check supplier furniture and clearances."];
+ }
+ return [];
+}
+export function validatePlan(raw){
+ if(raw?.version!==1||!Array.isArray(raw.floors)||raw.floors.length<1||raw.floors.length>12)throw Error("Invalid venue plan.");
+ const ids=new Set();const id=v=>{if(typeof v!=="string"||!v||v.length>100||ids.has(v))throw Error("Invalid or duplicate ID.");ids.add(v);return v;};
+ return {version:1,presets:[],floors:raw.floors.map(f=>{
+  const floor=createFloor(f.name,f.width,f.height,id(f.id));
+  if(!Array.isArray(f.objects)||f.objects.length>500)throw Error("Too many objects.");
+  floor.objects=f.objects.map(o=>{
+   if(!CATALOG[o.type]||!Array.isArray(o.seats)||o.seats.length>100)throw Error("Invalid object.");
+   const base=createObject(o.type,o.x,o.y);
+   base.id=id(o.id);base.seats=o.seats.map((s,i)=>({id:id(s.id),number:i+1}));
+   const patch={label:o.label,w:o.w,h:o.h,angle:o.angle,locked:o.locked===true,chairWidth:o.chairWidth,chairDepth:o.chairDepth,seatGap:o.seatGap,arrangement:o.arrangement,sides:o.sides,capacity:base.seats.length};
+   const result=configureObject(base,patch);
+   if(result.seats.length!==base.seats.length)throw Error("Seat arrangement does not match capacity.");
+   return result;
+  });
+  return floor;
+ })};
+}
