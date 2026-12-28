@@ -2,6 +2,7 @@ import {guestSeatLocations,replaceGuestObjectSeats,validateDraftAssignments,vali
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export function mountGuestSeatPanel(host,options){
  const plan=validatePlan(options.plan),guest=options.guest,guests=options.guests;
+ if(!document.querySelector("link[data-venue-editor]")){const link=document.createElement("link");link.rel="stylesheet";link.href=new URL("./venue-editor.css?v=3",import.meta.url).href;link.dataset.venueEditor="true";document.head.append(link);}
  let assignments=validateDraftAssignments(plan,options.assignments||[]),floorId=plan.floors[0].id,objectId="",saving=false;
  const locations=guestSeatLocations(plan,assignments,guest.id);
  if(locations.length){floorId=locations[0].floorId;objectId=locations[0].objectId;}
@@ -17,6 +18,8 @@ export function mountGuestSeatPanel(host,options){
   q("[data-choices]").innerHTML=object()?.seats.map(s=>{const a=assignments.find(a=>a.seatId===s.id),own=a?.guestId===guest.id;return '<label class="venue-guest-seat"><input type="checkbox" value="'+esc(s.id)+'" '+(own?"checked":"")+' '+(a&&!own?"disabled":"")+'> Seat '+s.number+' · '+(own?"This party":a?"Occupied":"Free")+'</label>';}).join("")||"<p>No seats on this floor. Add tables or chairs in Venue &amp; seating.</p>";
   q("[data-apply]").disabled=!object()||saving||guest.archived;
   q("[data-save]").disabled=saving||typeof options.save!=="function"||!options.isDirty();
+  q("[data-floor]").disabled=saving;q("[data-object]").disabled=saving;
+  if(saving)q("[data-choices]").querySelectorAll("input").forEach(el=>el.disabled=true);
  }
  q("[data-floor]").addEventListener("change",e=>{floorId=e.target.value;objectId="";paint();});
  q("[data-object]").addEventListener("change",e=>{objectId=e.target.value;paint();});
