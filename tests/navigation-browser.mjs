@@ -721,6 +721,63 @@ try{
   await page.close();
   console.log("PASS independent layout alternatives, restore, undo and conflict protection",width);
  }
+ // Owner approval UI: synthetic callable responses only; approved seat
+ // display remains independent from edits to the working draft.
+ {
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const m=await import("/assets/venue-model.js?v=7"),mod=await import("/assets/venue-approval.js"),panel=await import("/assets/venue-guest-panel.js");
+    const plan=m.createPlan(),o=m.createObject("round",4,4,{label:"Family",capacity:4});plan.floors[0].objects.push(o);
+    const guest={id:"g1",name:"Example family",seats:2,rsvp:"Yes",confirmed:2};
+    const approved={revision:1,plan:structuredClone(plan),assignments:[{guestId:"g1",seatId:o.seats[0].id}]};
+    window.__reviewBlocked=true;window.__stale=false;window.__revision=0;window.__publishCount=0;
+    const host=document.querySelector("#planner-workspace"),approvalHost=document.createElement("div"),guestHost=document.createElement("div");host.replaceChildren(approvalHost,guestHost);
+    window.__approval=mod.mountVenueApproval(approvalHost,{getSavedRevision:()=>window.__revision,run:async payload=>{
+      if(payload.action==="preview")return {draftRevision:payload.draftRevision,approvedRevision:1,token:"a".repeat(64),canPublish:!window.__reviewBlocked,blockCount:window.__reviewBlocked?1:0,warningCount:0,summary:{assigned:2,capacity:4,confirmed:2},issues:window.__reviewBlocked?[{severity:"block",name:"Example family",message:"Confirmed seats missing"}]:[]};
+      if(window.__stale)throw Error("Guest records changed.");
+      if(payload.reviewToken!=="a".repeat(64)||payload.confirmed!==true)throw Error("Invalid confirmation");
+      window.__publishCount++;return {revision:2};
+    }});
+    panel.mountGuestSeatPanel(guestHost,{approved,plan,assignments:[{guestId:"g1",seatId:o.seats[1].id}],guest,guests:[guest],isDirty:()=>false,onChange:()=>{}});
+  });
+  assert.ok(await page.locator("[data-approval-review]").isDisabled());
+  await page.evaluate(()=>{window.__revision=2;window.__approval.refresh();});
+  await page.locator("[data-approval-review]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-approval-status]").textContent.includes("blocking"));
+  assert.ok(await page.locator("[data-approval-publish]").isDisabled());
+  assert.match(await page.locator("[data-approval-results]").textContent(),/Confirmed seats missing/);
+  await page.evaluate(()=>{window.__reviewBlocked=false;});
+  await page.locator("[data-approval-review]").click();
+  await page.waitForFunction(()=>!document.querySelector("[data-approval-publish]").disabled);
+  page.once("dialog",d=>d.dismiss());await page.locator("[data-approval-publish]").click();
+  assert.equal(await page.evaluate(()=>window.__publishCount),0);
+  await page.evaluate(()=>{window.__stale=true;});
+  page.once("dialog",d=>d.accept());await page.locator("[data-approval-publish]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-approval-status]").textContent.includes("Guest records changed"));
+  assert.ok(await page.locator("[data-approval-publish]").isDisabled());
+  await page.evaluate(()=>{window.__stale=false;});
+  await page.locator("[data-approval-review]").click();
+  await page.waitForFunction(()=>!document.querySelector("[data-approval-publish]").disabled);
+  page.once("dialog",d=>d.accept());await page.locator("[data-approval-publish]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-approval-status]").textContent.includes("revision 2 saved"));
+  assert.equal(await page.evaluate(()=>window.__publishCount),1);
+  assert.match(await page.locator("[data-approved-locations]").textContent(),/Approved revision 1.*Seats 1/);
+  assert.match(await page.locator("[data-locations]").textContent(),/Family · 2/);
+  await page.close();
+  console.log("PASS owner approval review, stale review and distinct approved guest seating");
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){

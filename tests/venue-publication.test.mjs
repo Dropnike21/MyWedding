@@ -37,3 +37,20 @@ test("declined seats are advisory; pending legacy assignments cannot silently di
  const pending=reviewPublication(a,null,[{...guests[0],rsvp:"Pending"},guests[1]]).review;
  assert.equal(pending.canPublish,false);
 });
+
+test("publication rejects over-reservation and malformed geometry",()=>{
+ const {t,guests,make}=fixture();
+ const draft=make(t.seats.map(s=>({guestId:"g1",seatId:s.id})));
+ assert.ok(reviewPublication(draft,null,guests).review.issues.some(i=>i.code==="over-reservation"));
+ const raw=JSON.parse(draft.geometry);raw.floors[0].objects[0].type="__proto__";
+ assert.throws(()=>reviewPublication({...draft,geometry:JSON.stringify(raw)},null,guests),/Unknown venue/);
+});
+test("callable retains previous approved snapshot and does not update guest records",()=>{
+ const source=readFileSync(new URL("../functions/index.js",import.meta.url),"utf8").split("exports.reviewVenuePublication =")[1];
+ assert.ok(source);
+ assert.match(source,/tx\.set\(previousRef,current\.data\(\)\)/);
+ assert.match(source,/tx\.set\(currentRef,/);
+ assert.match(source,/tx\.get\(wedding\.collection\("guests"\)/);
+ assert.match(source,/assertPublicationReview\(result,request\.data\.reviewToken,draftRevision\)/);
+ assert.doesNotMatch(source,/tx\.(update|delete)\(/);
+});
