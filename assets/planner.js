@@ -1586,7 +1586,7 @@ async function renderGuestVenueSeats(host,guest){
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id)return;
     if(!state.plan){host.textContent="No venue layout is available yet. Create tables and chairs in Venue & seating first.";return;}
-    const module=await import("./venue-guest-panel.js?v=3");
+    const module=await import("./venue-guest-panel.js?v=4");
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id||venueDraftSession!==state)return;
     module.mountGuestSeatPanel(host,{
       plan:state.plan,assignments:state.assignments,guest:{id:guest.id,archived:guest.archived},guests:venueGuests(),
@@ -1601,7 +1601,7 @@ async function renderVenue(){
     '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div>';
   const host=root.querySelector("#venue-designer-host");
   try{
-    const module=await import("./venue-editor.js?v=7");
+    const module=await import("./venue-editor.js?v=8");
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||!canOpenPlannerView("venue"))return;
     host.removeAttribute("aria-busy");

@@ -83,7 +83,7 @@
     return cameraControlsPromise;
   }
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-return1":file==="planner.js"?"20261229-venue6":file==="guest-camera.js"?"20261227-return1":file==="wedding-media.js"?"20261227-media1":BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-return1":file==="planner.js"?"20261229-venue7":file==="guest-camera.js"?"20261227-return1":file==="wedding-media.js"?"20261227-media1":BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {

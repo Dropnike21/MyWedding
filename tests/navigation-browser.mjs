@@ -593,6 +593,67 @@ try{
   await page.close();
   console.log("PASS canvas resize, rotation, multi-select and layout diagnostics");
  }
+ // Per-floor tracing reference: local raster import, calibration and undo.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  const png=await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),f=plan.floors[0];f.objects.push(m.createObject("round",4,4,{capacity:6}));
+    plan.floors.push(m.createFloor("Upper floor",10,10));window.__original=structuredClone(f.objects[0]);window.__floorIds=plan.floors.map(f=>f.id);
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments:[{guestId:"g1",seatId:f.objects[0].seats[0].id}],guests:[{id:"g1",name:"Example guest",seats:1}]});
+    const c=document.createElement("canvas");c.width=600;c.height=400;const ctx=c.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,600,400);ctx.strokeStyle="black";ctx.lineWidth=5;ctx.strokeRect(25,25,550,350);return c.toDataURL("image/png").split(",")[1];
+  });
+  await page.locator('[data-action="reference-panel"]').click();
+  await page.locator("[data-reference-file]").setInputFiles({name:"test-plan.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+  await page.waitForSelector("[data-reference-image]");
+  await page.waitForFunction(()=>document.querySelector("[data-reference-status]").textContent.includes("Reference imported"));
+  assert.match(await page.locator("[data-reference-image]").getAttribute("href"),/^data:image\/jpeg;base64,/);
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].reference.width),15);
+  await page.locator("[data-known-distance]").fill("6");
+  await page.locator('[data-action="reference-calibrate"]').click();
+  const canvas=page.locator("[data-canvas]");
+  async function clickPlan(x,y){
+    const p=await canvas.evaluate((svg,[x,y])=>{const p=svg.createSVGPoint();p.x=x;p.y=y;const s=p.matrixTransform(svg.getScreenCTM());return {x:s.x,y:s.y};},[x,y]);
+    await page.mouse.click(p.x,p.y);
+  }
+  await clickPlan(2,2);await clickPlan(6,2);
+  const state=await page.evaluate(()=>window.__venue.getPlan().floors[0]);
+  assert.ok(state.reference.calibrated);assert.ok(Math.abs(state.reference.width-22.5)<.5);
+  assert.equal(state.width,15);assert.deepEqual(state.objects[0],await page.evaluate(()=>window.__original));
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-reference-form] [name="opacity"]').fill(".25");
+  await page.locator('[data-reference-form] button[type="submit"]').click();
+  assert.equal(await page.locator("[data-reference-image]").getAttribute("opacity"),"0.25");
+  await page.locator('[data-reference-form] [name="visible"]').uncheck();
+  await page.locator('[data-reference-form] button[type="submit"]').click();
+  assert.equal(await page.locator("[data-reference-image]").count(),0);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.locator("[data-reference-image]").count(),1);
+  await page.locator("[data-floor]").selectOption(await page.evaluate(()=>window.__floorIds[1]));
+  assert.equal(await page.locator("[data-reference-image]").count(),0);
+  await page.locator("[data-floor]").selectOption(await page.evaluate(()=>window.__floorIds[0]));
+  assert.equal(await page.locator("[data-reference-image]").count(),1);
+  page.once("dialog",d=>d.accept());
+  await page.locator('[data-action="reference-remove"]').click();
+  assert.equal(await page.locator("[data-reference-image]").count(),0);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.locator("[data-reference-image]").count(),1);
+  await page.close();
+  console.log("PASS private blueprint image import, metric calibration, opacity, floors and undo");
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){
