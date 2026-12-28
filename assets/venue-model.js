@@ -131,8 +131,10 @@ export function validatePlan(raw){
    if(result.seats.length!==base.seats.length)throw Error("Seat arrangement does not match capacity.");
    return result;
   });
+  if(f.reference!=null)floor.reference=validateReference(f.reference);
   return floor;
  })};
+ validateReferenceBudget(result);
  if(raw.presets!==undefined&&!Array.isArray(raw.presets))throw Error("Invalid furniture presets.");
  if((raw.presets||[]).length>50)throw Error("Too many furniture presets.");
  result.presets=(raw.presets||[]).map(p=>({id:id(p.id),name:cleanLabel(p.name,"Furniture preset"),spec:normalizePreset(p.spec)}));
@@ -330,4 +332,35 @@ export function layoutWarnings(floor){
   }
  }
  return {warnings,truncated:false};
+}
+
+// Raster tracing references are private, bounded and self-contained. Never
+// accept remote URLs, SVG, HTML or other active content from imported drafts.
+export const REFERENCE_LIMIT=110000;
+export const REFERENCE_TOTAL_LIMIT=220000;
+export function validateReference(raw){
+ if(!raw||typeof raw.data!=="string"||raw.data.length>REFERENCE_LIMIT||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(raw.data))throw Error("Invalid or oversized JPEG tracing reference.");
+ const pixelWidth=integer(raw.pixelWidth,1,2000,"Image pixel width"),pixelHeight=integer(raw.pixelHeight,1,2000,"Image pixel height");
+ const width=finite(raw.width,.05,200,"Reference width");
+ finite(width*pixelHeight/pixelWidth,.05,200,"Reference height");
+ return {data:raw.data,pixelWidth,pixelHeight,width,x:finite(raw.x,-200,200,"Reference X"),y:finite(raw.y,-200,200,"Reference Y"),opacity:finite(raw.opacity,.1,1,"Reference opacity"),visible:raw.visible!==false,calibrated:raw.calibrated===true};
+}
+export function validateReferenceBudget(plan){
+ const total=plan.floors.reduce((n,f)=>n+(f.reference?.data.length||0),0);
+ if(total>REFERENCE_TOTAL_LIMIT)throw Error("Reference images exceed the draft image budget. Remove another floor reference first.");
+ return true;
+}
+export function referenceHeight(r){return r.width*r.pixelHeight/r.pixelWidth;}
+export function fitReference(floor,image){
+ const width=Math.min(floor.width,floor.height*image.pixelWidth/image.pixelHeight);
+ return validateReference({...image,width,x:(floor.width-width)/2,y:(floor.height-width*image.pixelHeight/image.pixelWidth)/2,opacity:.45,visible:true,calibrated:false});
+}
+export function calibrateReference(reference,a,b,meters){
+ const r=validateReference(reference),height=referenceHeight(r);
+ for(const p of [a,b])if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<r.x-.0001||p.y<r.y-.0001||p.x>r.x+r.width+.0001||p.y>r.y+height+.0001)throw Error("Choose two points on the visible reference image.");
+ const current=Math.hypot(b.x-a.x,b.y-a.y);
+ if(current<.05)throw Error("Choose points at least 5 cm apart on the current reference.");
+ const factor=finite(meters,.05,200,"Known distance")/current;
+ // Keep the first point fixed; do not scale the actual floor or objects.
+ return validateReference({...r,width:r.width*factor,x:a.x+(r.x-a.x)*factor,y:a.y+(r.y-a.y)*factor,calibrated:true});
 }

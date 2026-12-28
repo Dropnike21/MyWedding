@@ -133,3 +133,24 @@ test("advisory warnings include chair footprints, rotated furniture and boundari
  assert.ok(!result.warnings.some(w=>w.ids.includes(e.id)));
  assert.equal(m.footprintsOverlap(m.objectFootprint(a),m.objectFootprint({...b,x:8,y:8})),false);
 });
+
+test("reference scale calibration preserves aspect ratio and anchors the first point",()=>{
+ const f=m.createFloor("Hall",20,10),r=m.fitReference(f,{data:"data:image/jpeg;base64,/9j/AA==",pixelWidth:1000,pixelHeight:500});
+ assert.equal(r.width,20);assert.equal(m.referenceHeight(r),10);
+ const next=m.calibrateReference(r,{x:2,y:2},{x:7,y:2},10);
+ assert.equal(next.width,40);assert.equal(next.x,-2);assert.equal(next.y,-2);assert.equal(next.calibrated,true);
+ const p=m.createPlan();p.floors[0].reference=next;
+ const o=m.createObject("round",4,4);p.floors[0].objects.push(o);
+ assert.deepEqual(m.validatePlan(JSON.parse(JSON.stringify(p))),p);
+ assert.throws(()=>m.calibrateReference(r,{x:-1,y:0},{x:3,y:0},5),/on the visible/);
+ assert.throws(()=>m.validateReference({...r,data:"https://example.test/plan.svg"}),/JPEG/);
+ assert.throws(()=>m.validateReference({...r,data:"data:image/svg+xml;base64,AAAA"}),/JPEG/);
+ assert.throws(()=>m.validateReference({...r,data:"data:image/jpeg;base64,/9j/"+"A".repeat(110000)}),/oversized/);
+});
+test("reference budgets apply across floors without changing seat identity",()=>{
+ const p=m.createPlan();p.floors.push(m.createFloor("Upper"),m.createFloor("Garden"));
+ const image={data:"data:image/jpeg;base64,/9j/"+"A".repeat(80000),pixelWidth:800,pixelHeight:400};
+ for(const f of p.floors)f.reference=m.fitReference(f,image);
+ assert.throws(()=>m.validatePlan(p),/image budget/);
+ delete p.floors[2].reference;assert.equal(m.validateReferenceBudget(p),true);
+});
