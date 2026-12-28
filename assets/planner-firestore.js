@@ -333,15 +333,16 @@ export class PlannerFirestoreStore {
     const ref=this.venueDraftRef(actorUid);
     const snap=await getDocFromServer(ref);
     this.venueDraftRef(actorUid);
-    if(!snap.exists())return {revision:0,plan:null};
+    if(!snap.exists())return {revision:0,plan:null,assignments:[]};
     const data=snap.data();
     if(!Number.isSafeInteger(data.revision)||data.revision<1||typeof data.geometry!=="string")throw Error("Invalid saved venue draft.");
-    return {revision:data.revision,plan:JSON.parse(data.geometry)};
+    return {revision:data.revision,plan:JSON.parse(data.geometry),assignments:JSON.parse(data.assignments||"[]")};
   }
 
-  async saveVenueDraft(actorUid,plan,expectedRevision){
+  async saveVenueDraft(actorUid,plan,expectedRevision,assignments=[]){
     const ref=this.venueDraftRef(actorUid);
-    const geometry=JSON.stringify(plan);
+    const geometry=JSON.stringify(plan),seating=JSON.stringify(assignments);
+    if(new TextEncoder().encode(seating).length>100000)throw Error("Draft seating limit exceeded.");
     if(new TextEncoder().encode(geometry).length>350000)throw Error("Draft is too large for cloud saving. Export it as JSON instead.");
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid draft revision.");
     return runTransaction(this.db,async transaction=>{
@@ -350,7 +351,7 @@ export class PlannerFirestoreStore {
       const revision=snap.exists()?snap.data().revision:0;
       if(revision!==expectedRevision)throw Error("Another organizer saved a newer draft. Export your changes before reloading.");
       this.venueDraftRef(actorUid);
-      transaction.set(ref,{revision:revision+1,geometry,updatedBy:actorUid,updatedAt:serverTimestamp()});
+      transaction.set(ref,{revision:revision+1,geometry,assignments:seating,updatedBy:actorUid,updatedAt:serverTimestamp()});
       return revision+1;
     });
   }

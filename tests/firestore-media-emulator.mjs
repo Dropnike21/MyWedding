@@ -15,8 +15,8 @@ try{
  const owner=env.authenticatedContext("owner",{email:ownerEmail,email_verified:true,firebase:{sign_in_provider:"google.com"}}).firestore();
  const guest=env.authenticatedContext("guest",{firebase:{sign_in_provider:"anonymous"}}).firestore();
  const visitor=env.unauthenticatedContext().firestore();
- const coordinator=env.authenticatedContext("coordinator",{firebase:{sign_in_provider:"google.com"}}).firestore();
- const finance=env.authenticatedContext("finance",{firebase:{sign_in_provider:"google.com"}}).firestore();
+ const coordinator=env.authenticatedContext("coordinator",{email:"coordinator@example.test",email_verified:true,firebase:{sign_in_provider:"google.com"}}).firestore();
+ const finance=env.authenticatedContext("finance",{email:"finance@example.test",email_verified:true,firebase:{sign_in_provider:"google.com"}}).firestore();
  const media=(db,slot)=>doc(db,"publicWeddingMedia",slot);
  const image=()=>({src:"assets/photos/hero-desktop.webp",caption:"Wedding portrait",colors:"",updatedAt:serverTimestamp()});
  await test("real Firestore rules: owner may publish media; guest and other roles may not",async()=>{
@@ -41,7 +41,7 @@ try{
  });
  await test("private venue draft: only owner/coordinator, revision checks and bounded payload",async()=>{
   const draft=db=>doc(db,"weddings","main","venueDrafts","working");
-  const payload=(uid,revision)=>({revision,geometry:JSON.stringify({version:1,floors:[]}),updatedBy:uid,updatedAt:serverTimestamp()});
+  const payload=(uid,revision)=>({revision,geometry:JSON.stringify({version:1,floors:[]}),assignments:"[]",updatedBy:uid,updatedAt:serverTimestamp()});
   for(const [db,uid] of [[guest,"guest"],[visitor,"visitor"],[finance,"finance"]]){
     await assertFails(getDoc(draft(db)));await assertFails(setDoc(draft(db),payload(uid,1)));
   }
@@ -52,6 +52,7 @@ try{
   await assertFails(setDoc(draft(coordinator),payload("owner",2)));
   await assertFails(setDoc(draft(coordinator),{...payload("coordinator",2),geometry:"x".repeat(350001)}));
   await assertFails(setDoc(draft(coordinator),{...payload("coordinator",2),guests:[]}));
+  await assertFails(setDoc(draft(coordinator),{...payload("coordinator",2),assignments:"x".repeat(100001)}));
   await assertSucceeds(setDoc(draft(coordinator),payload("coordinator",2)));
   await assertFails(getDoc(draft(finance)));await assertFails(getDoc(draft(guest)));
  });

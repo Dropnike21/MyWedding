@@ -167,3 +167,25 @@ export function availableSeats(plan,assignments,objectId){
  const occupied=new Set(assignments.map(a=>a.seatId));
  return [...seatCatalog(plan)].filter(([id,s])=>s.objectId===objectId&&!occupied.has(id)).map(([id,s])=>({id,...s}));
 }
+
+export function validateDraftAssignments(plan,raw){
+ if(!Array.isArray(raw)||raw.length>2000)throw Error("Invalid draft assignments.");
+ const catalog=seatCatalog(plan),used=new Set();
+ return raw.map(a=>{
+  if(typeof a?.guestId!=="string"||!a.guestId||a.guestId.length>160||!catalog.has(a.seatId))throw Error("Invalid or missing assigned seat.");
+  if(used.has(a.seatId))throw Error("Seat is already assigned.");
+  used.add(a.seatId);return {seatId:a.seatId,guestId:a.guestId};
+ });
+}
+export function draftAssign(plan,assignments,guests,guestId,seatIds){
+ const guest=guests.find(g=>g.id===guestId&&!g.archived);
+ if(!guest)throw Error("Select an available guest party.");
+ const next=validateDraftAssignments(plan,[...assignments,...seatIds.map(seatId=>({guestId,seatId}))]);
+ if(next.filter(a=>a.guestId===guestId).length>Math.max(0,Number(guest.seats)||0))throw Error("Assignment exceeds the party's reserved seats.");
+ return next;
+}
+export function draftSeatingSummary(plan,assignments,guests){
+ const active=guests.filter(g=>!g.archived),counts=new Map();
+ for(const a of assignments)counts.set(a.guestId,(counts.get(a.guestId)||0)+1);
+ return {capacity:seatCatalog(plan).size,assigned:assignments.length,parties:active.map(g=>({id:g.id,name:g.name,side:g.side,rsvp:g.rsvp,reserved:Math.max(0,Number(g.seats)||0),confirmed:g.rsvp==="Yes"?Math.min(Math.max(0,Number(g.seats)||0),Math.max(0,Number(g.confirmed)||0)):0,assigned:counts.get(g.id)||0})),unavailable:assignments.filter(a=>!active.some(g=>g.id===a.guestId)).length};
+}

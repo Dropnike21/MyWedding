@@ -197,13 +197,15 @@ service cloud.firestore {
       match /venueDrafts/{draftId} {
         function validDraft() {
           return draftId == "working"
-            && request.resource.data.keys().hasOnly(["revision","geometry","updatedBy","updatedAt"])
-            && request.resource.data.keys().hasAll(["revision","geometry","updatedBy","updatedAt"])
+            && request.resource.data.keys().hasOnly(["revision","geometry","assignments","updatedBy","updatedAt"])
+            && request.resource.data.keys().hasAll(["revision","geometry","assignments","updatedBy","updatedAt"])
             && request.resource.data.revision is int
             && request.resource.data.revision > 0
             && request.resource.data.geometry is string
             && request.resource.data.geometry.size() > 0
             && request.resource.data.geometry.size() <= 350000
+            && request.resource.data.assignments is string
+            && request.resource.data.assignments.size() <= 100000
             && request.resource.data.updatedBy == request.auth.uid
             && request.resource.data.updatedAt == request.time;
         }
