@@ -1,23 +1,42 @@
-import {CATALOG,isTable,newId,clone,createPlan,createFloor,createObject,configureObject,duplicateObject,seatPositions,seatWarnings,validatePlan,inventory,snap} from "./venue-model.js?v=1";
+import {CATALOG,isTable,newId,clone,createPlan,createFloor,createObject,configureObject,duplicateObject,seatPositions,seatWarnings,validatePlan,inventory,snap} from "./venue-model.js?v=2";
 const NS="http://www.w3.org/2000/svg";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function svg(tag,attrs={},text){
  const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;
 }
 const palettes={"Tables":"#e9d8bd","Seating":"#d8e6df","Architecture":"#aeb9b5","Ceremony & reception":"#e7d5e4","Guest services":"#d8e4ed","Decorations":"#e3e8cf"};
-export function mountVenueEditor(host){
- let plan=createPlan(),floorId=plan.floors[0].id,selectedId="",past=[],future=[],zoom=1,pan={x:0,y:0},drag=null,mode="select",snapEnabled=true;
+export function mountVenueEditor(host,options={}){
+ let plan=options.initialPlan?validatePlan(options.initialPlan):createPlan(),floorId=plan.floors[0].id,selectedId="",past=[],future=[],zoom=1,pan={x:0,y:0},drag=null,mode="select",snapEnabled=true;
  const style=document.createElement("link");style.rel="stylesheet";style.href=new URL("./venue-editor.css?v=1",import.meta.url).href;
  if(!document.querySelector('link[data-venue-editor]')){style.dataset.venueEditor="true";document.head.append(style);}
- host.innerHTML='<section class="venue-editor"><div class="venue-note"><strong>Layout prototype</strong> · Sample dimensions only. No live guest or table records are changed. Export your draft before leaving this workspace.</div><div class="venue-toolbar"><label>Floor <select data-floor aria-label="Floor"></select></label><button data-action="add-floor">+ Floor</button><button data-action="undo">Undo</button><button data-action="redo">Redo</button><button data-action="zoom-out" aria-label="Zoom out">−</button><span data-zoom>100%</span><button data-action="zoom-in" aria-label="Zoom in">+</button><button data-action="fit">Fit</button><button data-action="pan" aria-pressed="false">Pan</button><button data-action="snap" aria-pressed="true">Grid snap</button><button data-action="export">Export draft</button><button data-action="import">Import draft</button><input data-import type="file" accept=".json,application/json" hidden></div><div class="venue-workspace"><aside class="venue-library"><h3>Wedding objects</h3><p>Select an item to place it on the plan.</p><div data-library></div></aside><div class="venue-canvas-area"><div class="venue-canvas-heading"><strong data-floor-label></strong><span data-summary></span></div><svg data-canvas viewBox="0 0 16 11" role="img" aria-label="Editable venue floor plan"></svg><div class="venue-canvas-footer"><span>1 grid square = 1 m · snap 0.1 m</span><span>Drag to move · Pan mode to navigate</span></div><p data-status role="status" aria-live="polite"></p></div><aside class="venue-properties"><h3>Properties</h3><div data-properties></div></aside></div><details class="venue-inventory"><summary>Furniture inventory</summary><div data-inventory></div></details></section>';
+ host.innerHTML='<section class="venue-editor"><div class="venue-note"><strong>Working venue draft</strong> · Check the actual venue dimensions. Saving this draft does not alter live guest or table records.</div><div class="venue-toolbar"><label>Floor <select data-floor aria-label="Floor"></select></label><button data-action="add-floor">+ Floor</button><button data-action="undo">Undo</button><button data-action="redo">Redo</button><button data-action="zoom-out" aria-label="Zoom out">−</button><span data-zoom>100%</span><button data-action="zoom-in" aria-label="Zoom in">+</button><button data-action="fit">Fit</button><button data-action="pan" aria-pressed="false">Pan</button><button data-action="snap" aria-pressed="true">Grid snap</button><button data-action="save" hidden>Save draft</button><button data-action="export">Export draft</button><button data-action="import">Import draft</button><input data-import type="file" accept=".json,application/json" hidden></div><div class="venue-workspace"><aside class="venue-library"><h3>Wedding objects</h3><p>Select an item to place it on the plan.</p><div data-library></div></aside><div class="venue-canvas-area"><div class="venue-canvas-heading"><strong data-floor-label></strong><span data-summary></span></div><svg data-canvas viewBox="0 0 16 11" role="img" aria-label="Editable venue floor plan"></svg><div class="venue-canvas-footer"><span>1 grid square = 1 m · snap 0.1 m</span><span>Drag to move · Pan mode to navigate</span></div><p data-status role="status" aria-live="polite"></p><p data-save-status role="status" aria-live="polite"></p></div><aside class="venue-properties"><h3>Properties</h3><div data-properties></div></aside></div><details class="venue-inventory"><summary>Furniture inventory</summary><div data-inventory></div></details></section>';
  const root=host.querySelector(".venue-editor"),q=s=>root.querySelector(s),canvas=q("[data-canvas]"),props=q("[data-properties]"),status=q("[data-status]");
  const floor=()=>plan.floors.find(f=>f.id===floorId)||plan.floors[0];
  const selected=()=>floor().objects.find(o=>o.id===selectedId);
  const snapshot=()=>({plan:clone(plan),floorId,selectedId});
  function message(text){status.textContent=text;}
+ const saveButton=q('[data-action="save"]'),saveStatus=q("[data-save-status]");
+ let dirty=Boolean(options.dirty),saving=false,editRevision=0;
+ function paintSave(){
+  saveButton.hidden=typeof options.save!=="function";saveButton.disabled=saving||!dirty;
+  saveButton.textContent=saving?"Saving…":"Save draft";
+  saveStatus.textContent=saving?"Saving private draft…":dirty?"Unsaved draft changes. Save or export before closing.":options.status||"Draft geometry only.";
+ }
+ function changed(){
+  dirty=true;editRevision++;options.onChange?.(clone(plan));paintSave();
+ }
+ async function saveDraft(){
+  if(saving||!dirty||typeof options.save!=="function")return;
+  saving=true;const revision=editRevision;paintSave();
+  try{
+   await options.save(validatePlan(plan));
+   if(revision===editRevision){dirty=false;options.status="Private venue draft saved.";}
+  }catch(error){options.status="";message(error?.message||"Draft save failed.");}
+  finally{saving=false;paintSave();}
+ }
  function remember(){past.push(snapshot());if(past.length>50)past.shift();future=[];}
  function restore(s){plan=s.plan;floorId=s.floorId;selectedId=s.selectedId;zoom=1;pan={x:0,y:0};render();}
- function action(mutator){const before=snapshot();try{mutator();past.push(before);if(past.length>50)past.shift();future=[];render();message("Draft updated.");}catch(e){plan=before.plan;floorId=before.floorId;selectedId=before.selectedId;render();message(e.message);}}
+ function action(mutator){const before=snapshot();try{mutator();past.push(before);if(past.length>50)past.shift();future=[];render();changed();message("Draft updated.");}catch(e){plan=before.plan;floorId=before.floorId;selectedId=before.selectedId;render();message(e.message);}}
  const categories=[...new Set(Object.values(CATALOG).map(o=>o.category))];
  q("[data-library]").innerHTML=categories.map(cat=>'<details '+(cat==="Tables"||cat==="Architecture"?"open":"")+'><summary>'+esc(cat)+'</summary><div class="venue-object-grid">'+Object.entries(CATALOG).filter(([,s])=>s.category===cat).map(([type,s])=>'<button type="button" data-add="'+type+'">'+esc(s.label)+'</button>').join("")+'</div></details>').join("");
  function applyViewBox(){const f=floor();const w=(f.width+1.5)/zoom,h=(f.height+1.5)/zoom;canvas.setAttribute("viewBox",[f.width/2-w/2+pan.x,f.height/2-h/2+pan.y,w,h].join(" "));q("[data-zoom]").textContent=Math.round(zoom*100)+"%";}
@@ -71,14 +90,15 @@ export function mountVenueEditor(host){
   if(b.dataset.add){action(()=>{const f=floor(),o=createObject(b.dataset.add,f.width/2,f.height/2);if(f.objects.length>=500)throw Error("Floor object limit reached.");if(isTable(o.type))o.label="T"+String(plan.floors.flatMap(x=>x.objects).filter(x=>isTable(x.type)).length+1).padStart(2,"0");f.objects.push(o);selectedId=o.id;});return;}
   const a=b.dataset.action;if(!a)return;
   if(a==="add-floor")action(()=>{if(plan.floors.length>=12)throw Error("Floor limit reached.");const f=createFloor("Floor "+(plan.floors.length+1));plan.floors.push(f);floorId=f.id;selectedId="";zoom=1;pan={x:0,y:0};});
-  if(a==="undo"&&past.length){future.push(snapshot());restore(past.pop());}
-  if(a==="redo"&&future.length){past.push(snapshot());restore(future.pop());}
+  if(a==="undo"&&past.length){future.push(snapshot());restore(past.pop());changed();}
+  if(a==="redo"&&future.length){past.push(snapshot());restore(future.pop());changed();}
   if(a==="zoom-in"||a==="zoom-out"){zoom=Math.min(6,Math.max(.4,zoom*(a==="zoom-in"?1.25:.8)));applyViewBox();}
   if(a==="fit"){zoom=1;pan={x:0,y:0};applyViewBox();}
   if(a==="pan"){mode=mode==="pan"?"select":"pan";b.setAttribute("aria-pressed",String(mode==="pan"));canvas.classList.toggle("is-panning",mode==="pan");}
   if(a==="snap"){snapEnabled=!snapEnabled;b.setAttribute("aria-pressed",String(snapEnabled));}
   if(a==="duplicate"&&selected())action(()=>{if(floor().objects.length>=500)throw Error("Floor object limit reached.");const o=duplicateObject(selected());floor().objects.push(o);selectedId=o.id;});
   if(a==="delete"&&selected())action(()=>{if(selected().locked)throw Error("Unlock this object before removing it.");floor().objects=floor().objects.filter(o=>o.id!==selectedId);selectedId="";});
+  if(a==="save")void saveDraft();
   if(a==="export"){const url=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="wedding-venue-draft.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);message("Draft exported. Keep this file to continue later.");}
   if(a==="import")q("[data-import]").click();
  });
@@ -100,8 +120,8 @@ export function mountVenueEditor(host){
   if(o&&!o.locked){drag={kind:"move",before:snapshot(),x:o.x,y:o.y,px:p.x,py:p.y};canvas.setPointerCapture(e.pointerId);}
  });
  canvas.addEventListener("pointermove",e=>{if(!drag)return;if(drag.kind==="pan"){pan.x=drag.pan.x-(e.clientX-drag.clientX)/drag.matrix.a;pan.y=drag.pan.y-(e.clientY-drag.clientY)/drag.matrix.d;applyViewBox();return;}const o=selected();if(!o)return;const p=point(e),x=drag.x+p.x-drag.px,y=drag.y+p.y-drag.py;o.x=Math.min(200,Math.max(-100,snapEnabled?snap(x):x));o.y=Math.min(200,Math.max(-100,snapEnabled?snap(y):y));draw();});
- function endDrag(cancel=false){if(!drag)return;const d=drag;drag=null;if(d.kind==="move"){if(cancel){restore(d.before);return;}const o=selected();if(o&&(o.x!==d.x||o.y!==d.y)){past.push(d.before);if(past.length>50)past.shift();future=[];}render();}}
+ function endDrag(cancel=false){if(!drag)return;const d=drag;drag=null;if(d.kind==="move"){if(cancel){restore(d.before);return;}const o=selected();if(o&&(o.x!==d.x||o.y!==d.y)){past.push(d.before);if(past.length>50)past.shift();future=[];changed();}render();}}
  canvas.addEventListener("pointerup",()=>endDrag());canvas.addEventListener("pointercancel",()=>endDrag(true));
  canvas.addEventListener("keydown",e=>{const target=e.target.closest("[data-object]");if(target&&(e.key==="Enter"||e.key===" ")){e.preventDefault();selectedId=target.dataset.object;render();props.querySelector("input")?.focus();}});
- render();return {getPlan:()=>clone(plan)};
+ render();paintSave();return {getPlan:()=>clone(plan)};
 }

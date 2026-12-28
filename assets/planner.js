@@ -1,4 +1,4 @@
-import { plannerFirestore } from "./planner-firestore.js?v=20261225-visual1";
+import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue2";
 import {mountMediaEditor,ALL_MEDIA_SLOTS} from "./wedding-media.js?v=20261227-media1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
@@ -124,7 +124,8 @@ let organizerRole = "local";
 let organizerProfile = null;
 let saveRevision=0;
 let unsavedChanges=false;
-window.addEventListener("beforeunload",event=>{if(remoteActive&&unsavedChanges){event.preventDefault();event.returnValue="";}});
+let venueDraftSession=null;
+window.addEventListener("beforeunload",event=>{if(remoteActive&&(unsavedChanges||venueDraftSession?.dirty||venueDraftSession?.pending)){event.preventDefault();event.returnValue="";}});
 
 function setSyncState(label,bad=false) {
   const mode=document.querySelector(".planner-mode");
@@ -1546,11 +1547,40 @@ function renderWebsiteImages(){
   const panel=root.querySelector("#home-media-editor");
   mountMediaEditor(panel,ALL_MEDIA_SLOTS).catch(error=>{if(panel?.isConnected)panel.textContent="Visual editor unavailable: "+error.message;});
 }
-function renderVenue(){
-  root.innerHTML=header("Venue & seating","2D venue design · draft geometry prototype")+
+async function renderVenue(){
+  root.innerHTML=header("Venue & seating","2D venue design · private working draft")+
     '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div>';
-  const host=root.querySelector("#venue-designer-host");
-  import("./venue-editor.js?v=1").then(module=>{if(host.isConnected&&currentView==="venue"&&canOpenPlannerView("venue")){host.removeAttribute("aria-busy");module.mountVenueEditor(host);}}).catch(()=>{if(host.isConnected){host.removeAttribute("aria-busy");host.textContent="The venue designer could not load. Reopen this section to retry.";}});
+  const host=root.querySelector("#venue-designer-host"),actor=plannerFirestore.user?.uid;
+  try{
+    const module=await import("./venue-editor.js?v=2");
+    if(!host.isConnected||currentView!=="venue"||!canOpenPlannerView("venue"))return;
+    let state=venueDraftSession;
+    if(!state||state.actor!==actor){
+      state={actor,revision:0,plan:null,dirty:false,pending:false,cloud:false,status:"Draft only. Export JSON to keep a copy."};
+      venueDraftSession=state;
+      if(remoteActive&&actor){
+        state.loading=plannerFirestore.loadVenueDraft(actor).then(result=>{
+          state.revision=result.revision;state.plan=result.plan;state.cloud=true;
+          state.status=result.plan?"Private saved draft loaded.":"No saved layout yet. Create your working draft.";
+        }).catch(()=>{state.status="Cloud draft unavailable. Export JSON to keep your work; reopen after access is restored.";});
+      }
+    }
+    await state.loading;
+    if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||plannerFirestore.user?.uid!==actor)return;
+    host.removeAttribute("aria-busy");
+    module.mountVenueEditor(host,{
+      initialPlan:state.plan,dirty:state.dirty,status:state.status,
+      onChange:plan=>{if(venueDraftSession===state){state.plan=plan;state.dirty=true;}},
+      save:state.cloud?async plan=>{
+        if(venueDraftSession!==state||state.pending)throw Error("Draft save is already in progress or session changed.");
+        state.pending=true;
+        try{
+          state.revision=await plannerFirestore.saveVenueDraft(actor,plan,state.revision);
+          if(JSON.stringify(state.plan)===JSON.stringify(plan)){state.dirty=false;state.status="Private venue draft saved.";}
+        }finally{state.pending=false;}
+      }:null
+    });
+  }catch(error){if(host.isConnected){host.removeAttribute("aria-busy");host.textContent="Venue draft could not load. "+(error?.message||"Reopen this section to retry.");}}
 }
 function renderCurrent() {
   selectedId = selectedId && currentView!=="overview" ? selectedId : selectedId;
@@ -1666,6 +1696,7 @@ document.getElementById("planner-reset").addEventListener("click",async()=>{
 
 function lockPlanner(message="Sign in with your organizer Google account to open the wedding workspace.", canSignIn=true) {
   remoteActive=false;
+  venueDraftSession=null;
   archiveLoadSequence++;
   root.replaceChildren();
   issuedInvitationLink="";issuedInvitationMessage="";
@@ -1738,7 +1769,7 @@ function applyRoleUI(role){
     signout.className="button outlined planner-compact";
     signout.textContent="Sign out";
     document.querySelector(".planner-toolbar-actions")?.appendChild(signout);
-    signout.addEventListener("click",async()=>{if(unsavedChanges){alert("Save changes successfully before signing out. Use Retry save if needed.");return;}await plannerFirestore.signOut();});
+    signout.addEventListener("click",async()=>{if(unsavedChanges||venueDraftSession?.dirty||venueDraftSession?.pending){alert("Save your planning and venue draft changes before signing out. Export a venue draft if cloud access is unavailable.");return;}await plannerFirestore.signOut();});
   }
   signout.hidden=false;
   let retry=document.getElementById("planner-retry-save");

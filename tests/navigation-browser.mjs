@@ -333,7 +333,8 @@ try{
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
     const mod=await import("/assets/venue-editor.js");
-    window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"));
+    window.__savedVenue=null;
+    window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"),{save:async plan=>{window.__savedVenue=plan;},status:"Synthetic cloud draft"});
   });
   await page.locator('[data-add="round"]').click();
   assert.equal(await page.locator('[data-canvas] [data-seat]').count(),8);
@@ -344,6 +345,10 @@ try{
   const after=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0]);
   assert.equal(after.w,1.8);assert.equal(after.seats.length,10);assert.deepEqual(after.seats.slice(0,8),before.seats);
   assert.equal(await page.locator('[data-canvas] [data-seat]').count(),10);
+  await page.locator('[data-action="save"]').click();
+  await page.waitForFunction(()=>window.__savedVenue?.floors[0].objects[0].seats.length===10);
+  assert.ok(await page.locator('[data-action="save"]').isDisabled());
+  assert.match(await page.locator("[data-save-status]").textContent(),/draft saved/);
   await page.locator('[data-action="duplicate"]').click();
   assert.equal(await page.locator('[data-canvas] [data-object]').count(),2);
   await page.locator('[data-action="undo"]').click();
