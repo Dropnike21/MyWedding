@@ -854,10 +854,11 @@ try{
   assert.equal(await page.locator('[data-attendance-state="party-level"]').count(),1);
   assert.equal(await page.locator('[data-attendance-state="expected"]').count(),1);
   await page.locator("[data-map-search]").fill("split family");
-  const location=page.locator("[data-map-location-floor]").filter({hasText:"Friends"});
+  const targetFloor=await page.evaluate(()=>window.__mapFloor);
+  const location=page.locator('[data-map-location-floor="'+targetFloor+'"]');
   assert.equal(await location.count(),1,await page.locator("[data-map-results]").textContent());
   await location.click();
-  assert.equal(await page.locator("[data-map-floor]").inputValue(),await page.evaluate(()=>window.__mapFloor));
+  assert.equal(await page.locator("[data-map-floor]").inputValue(),targetFloor);
   assert.match(await page.locator("[data-map-details]").textContent(),/Party seated at multiple locations/);
   await page.locator("[data-map-details]").getByRole("button",{name:"Open check-in record"}).click();
   await page.waitForFunction(()=>window.__openedGuest==="g1");

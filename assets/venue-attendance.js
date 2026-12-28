@@ -85,7 +85,6 @@ export function mountAttendanceMap(host,options){
  }
  q("[data-map-floor]").addEventListener("change",e=>{floorId=e.target.value;selectedId="";highlightGuest="";zoom=1;render();});
  q("[data-map-search]").addEventListener("input",renderResults);
- q("[data-map-search]").addEventListener("change",renderResults);
  host.querySelectorAll("[data-map-zoom]").forEach(b=>b.addEventListener("click",()=>{zoom=b.dataset.mapZoom==="fit"?1:Math.max(1,Math.min(4,zoom*(b.dataset.mapZoom==="in"?1.3:1/1.3)));draw();}));
  q("[data-map-refresh]").addEventListener("click",async()=>{
   if(busy||!options.refresh)return;busy=true;q("[data-map-refresh]").disabled=true;status.textContent="Refreshing approved layout and guest attendance…";

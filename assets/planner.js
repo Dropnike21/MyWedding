@@ -1595,7 +1595,7 @@ function renderOperations(){
   bindJumps();
   if(projection){
     const host=root.querySelector("#attendance-map-host"),actor=plannerFirestore.user?.uid,snapshot=approvedVenueState.snapshot;
-    import("./venue-attendance.js?v=3").then(module=>{
+    import("./venue-attendance.js?v=4").then(module=>{
       if(!host?.isConnected||currentView!=="operations"||plannerFirestore.user?.uid!==actor||!remoteActive||!canOpenPlannerView("operations"))return;
       module.mountAttendanceMap(host,{snapshot,guests:db.guests,
         refresh:async()=>{if(!host.isConnected||!remoteActive||unsavedChanges||venueDraftSession?.pending)throw Error("Finish saving current edits before refreshing.");const data=await plannerFirestore.readVenueAttendance(actor);if(!host.isConnected||plannerFirestore.user?.uid!==actor||currentView!=="operations")throw Error("Organizer session changed.");if(!data.snapshot)throw Error("No approved layout is available.");return data;},
@@ -1672,7 +1672,7 @@ async function renderVenue(){
     '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div><div id="venue-approval-host"></div>';
   const host=root.querySelector("#venue-designer-host");
   try{
-    const module=await import("./venue-editor.js?v=13");
+    const module=await import("./venue-editor.js?v=14");
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||!canOpenPlannerView("venue"))return;
     host.removeAttribute("aria-busy");
