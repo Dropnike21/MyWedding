@@ -1568,6 +1568,14 @@ function renderReports(){
     const url=URL.createObjectURL(new Blob([csvDocument(rows)],{type:"text/csv;charset=utf-8"}));
     const a=document.createElement("a");a.href=url;a.download="wedding-"+kind+"-"+todayISO()+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
   }));
+  if(organizerRole!=="finance"&&approvedVenueState.status==="approved"){
+    const host=document.createElement("div");root.append(host);
+    const snapshot=approvedVenueState.snapshot,actor=plannerFirestore.user?.uid;
+    import("./venue-export-panel.js?v=1").then(module=>{
+      if(!host.isConnected||currentView!=="reports"||plannerFirestore.user?.uid!==actor||organizerRole==="finance"||approvedVenueState.snapshot!==snapshot)return;
+      module.mountVenueExports(host,{getSource:()=>approvedVenueState.snapshot===snapshot?snapshot:null,getGuests:()=>db.guests});
+    }).catch(()=>{if(host.isConnected)host.textContent="Venue exports could not load. Reopen Reports to retry.";});
+  }
   bindJumps();
 }
 function dayOperations(data){
@@ -1628,7 +1636,7 @@ async function renderGuestVenueSeats(host,guest){
   try{
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id)return;
-    const module=await import("./venue-guest-panel.js?v=6");
+    const module=await import("./venue-guest-panel.js?v=7");
     let approved=null,approvedUnavailable=false;
     if(remoteActive&&state.actor){try{approved=await plannerFirestore.loadApprovedVenue(state.actor);}catch{approvedUnavailable=true;}}
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id||venueDraftSession!==state)return;
@@ -1645,7 +1653,7 @@ async function renderVenue(){
     '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div><div id="venue-approval-host"></div>';
   const host=root.querySelector("#venue-designer-host");
   try{
-    const module=await import("./venue-editor.js?v=9");
+    const module=await import("./venue-editor.js?v=11");
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||!canOpenPlannerView("venue"))return;
     host.removeAttribute("aria-busy");
