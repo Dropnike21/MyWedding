@@ -823,6 +823,57 @@ try{
   await page.close();
   console.log("PASS supplier SVG/PNG/print and private approved seating CSV exports");
  }
+ // Approved wedding-day map: search across floors, attendance refresh,
+ // split-party totals, and access to existing check-in records.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const m=await import("/assets/venue-model.js?v=7"),mod=await import("/assets/venue-attendance.js");
+    const plan=m.createPlan(),ground=plan.floors[0],upper=m.createFloor("Upper floor",12,8);
+    const a=m.createObject("round",4,4,{label:"Family",capacity:6}),b=m.createObject("rectangle",4,4,{label:"Friends",capacity:4}),c=m.createObject("round",10,5,{label:"Single table",capacity:4});
+    ground.objects.push(a,c);upper.objects.push(b);plan.floors.push(upper);
+    const assignments=[{guestId:"g1",seatId:a.seats[0].id},{guestId:"g1",seatId:b.seats[0].id},{guestId:"g2",seatId:c.seats[0].id},{guestId:"g2",seatId:c.seats[1].id}];
+    const guests=[{id:"g1",name:"Example split family",seats:2,rsvp:"Yes",confirmed:2,checkedIn:1},{id:"g2",name:"Example friends",seats:2,rsvp:"Yes",confirmed:2,checkedIn:0}];
+    const snapshot={revision:3,plan,assignments};
+    window.__mapOriginal=JSON.stringify(snapshot);window.__mapSnapshot=snapshot;window.__mapFloor=upper.id;window.__mapRefreshFail=false;window.__openedGuest="";
+    window.__map=mod.mountAttendanceMap(document.querySelector("#planner-workspace"),{snapshot,guests,openGuest:async id=>{window.__openedGuest=id;},refresh:async()=>{if(window.__mapRefreshFail)throw Error("Network unavailable");return {snapshot,guests:guests.map(g=>({...g,checkedIn:g.id==="g2"?2:g.checkedIn}))};}});
+  });
+  assert.match(await page.locator("[data-map-totals]").textContent(),/1 \/ 4 checked in/);
+  assert.equal(await page.locator('[data-attendance-state="party-level"]').count(),1);
+  assert.equal(await page.locator('[data-attendance-state="expected"]').count(),1);
+  await page.locator("[data-map-search]").fill("split family");
+  await page.getByRole("button",{name:"Show Upper floor / Friends",exact:true}).click();
+  assert.equal(await page.locator("[data-map-floor]").inputValue(),await page.evaluate(()=>window.__mapFloor));
+  assert.match(await page.locator("[data-map-details]").textContent(),/Party seated at multiple locations/);
+  await page.locator("[data-map-details]").getByRole("button",{name:"Open check-in record"}).click();
+  await page.waitForFunction(()=>window.__openedGuest==="g1");
+  await page.locator("[data-map-refresh]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-map-status]").textContent.includes("Server data refreshed"));
+  assert.match(await page.locator("[data-map-totals]").textContent(),/3 \/ 4 checked in/);
+  await page.locator("[data-map-floor]").selectOption({index:0});
+  assert.equal(await page.locator('[data-attendance-state="arrived"]').count(),1);
+  assert.equal(await page.locator('[data-map-seat][data-assigned="true"]').count(),3);
+  await page.evaluate(()=>{window.__mapRefreshFail=true;});
+  await page.locator("[data-map-refresh]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-map-status]").textContent.includes("last loaded snapshot"));
+  assert.match(await page.locator("[data-map-totals]").textContent(),/3 \/ 4 checked in/);
+  assert.equal(await page.evaluate(()=>JSON.stringify(window.__mapSnapshot)),await page.evaluate(()=>window.__mapOriginal));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  await page.close();
+  console.log("PASS approved attendance map, split parties and safe refresh",width);
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){
