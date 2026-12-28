@@ -107,3 +107,29 @@ test("moving furniture to another floor retains seat identity and assignment",()
  assert.deepEqual(m.validateDraftAssignments(p,a),a);
  f.objects[0].locked=true;assert.throws(()=>m.moveObjectToFloor(p,o.id,p.floors[0].id),/Unlock/);
 });
+
+test("rotated canvas resize and rotation preserve all seat IDs",()=>{
+ const o=m.createObject("rectangle",5,5,{w:2,h:1,angle:90,capacity:6});
+ const resized=m.resizeFromHandle(o,{x:4,y:7},.1);
+ assert.equal(resized.w,4);assert.equal(resized.h,2);assert.deepEqual(resized.seats,o.seats);
+ const rotated=m.rotateFromHandle(resized,{x:7,y:5},15);assert.equal(rotated.angle,90);
+ const round=m.createObject("round",5,5,{capacity:8});const r=m.resizeFromHandle(round,{x:6,y:6},.1);
+ assert.equal(r.w,r.h);assert.deepEqual(r.seats,round.seats);
+ assert.throws(()=>m.resizeFromHandle({...o,locked:true},{x:4,y:7}),/Unlock/);
+});
+test("alignment and equal center spacing preserve objects and reject locked selections",()=>{
+ const f=m.createFloor(),a=m.createObject("round",2,2),b=m.createObject("round",4,4),c=m.createObject("round",8,6);f.objects=[a,b,c];
+ const ids=f.objects.map(o=>o.id),seats=f.objects.map(o=>m.clone(o.seats));
+ m.alignObjects(f,ids,"y");assert.deepEqual(f.objects.map(o=>o.y),[4,4,4]);
+ m.alignObjects(f,ids,"x",true);assert.deepEqual(f.objects.map(o=>o.x),[2,5,8]);
+ assert.deepEqual(f.objects.map(o=>o.seats),seats);
+ b.locked=true;assert.throws(()=>m.alignObjects(f,ids,"x"),/Unlock/);
+});
+test("advisory warnings include chair footprints, rotated furniture and boundaries",()=>{
+ const f=m.createFloor("Hall",10,10),a=m.createObject("round",2,2,{w:1.8,capacity:8}),b=m.createObject("rectangle",4,2,{w:1,h:1,angle:45,capacity:0}),c=m.createObject("stage",9.5,8,{w:3,h:2}),d=m.createObject("wall",5,0,{w:10,h:.2}),e=m.createObject("door",5,0);
+ f.objects=[a,b,c,d,e];
+ const result=m.layoutWarnings(f);assert.ok(result.warnings.some(w=>w.kind==="overlap"&&w.ids.includes(a.id)&&w.ids.includes(b.id)));
+ assert.ok(result.warnings.some(w=>w.kind==="boundary"&&w.ids.includes(c.id)));
+ assert.ok(!result.warnings.some(w=>w.ids.includes(e.id)));
+ assert.equal(m.footprintsOverlap(m.objectFootprint(a),m.objectFootprint({...b,x:8,y:8})),false);
+});

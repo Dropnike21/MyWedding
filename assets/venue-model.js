@@ -264,3 +264,70 @@ export function moveObjectToFloor(plan,objectId,targetFloorId){
  source.objects=source.objects.filter(o=>o.id!==objectId);
  target.objects.push({...object,x:Math.max(0,Math.min(target.width,object.x)),y:Math.max(0,Math.min(target.height,object.y))});
 }
+
+// Canvas handles use world-space coordinates, then convert to the object's
+// local axes. A resize changes dimensions, never capacity or seat identities.
+export function resizeFromHandle(o,point,step=0){
+ if(o.locked)throw Error("Unlock before resizing.");
+ const a=o.angle*Math.PI/180,dx=point.x-o.x,dy=point.y-o.y;
+ const localX=dx*Math.cos(a)+dy*Math.sin(a),localY=-dx*Math.sin(a)+dy*Math.cos(a);
+ const size=v=>Math.max(.05,Math.min(100,step?snap(v,step):v));
+ return configureObject(o,{w:size(2*Math.abs(localX)),h:size(2*Math.abs(localY))});
+}
+export function rotateFromHandle(o,point,step=0){
+ if(o.locked)throw Error("Unlock before rotating.");
+ const angle=Math.atan2(point.y-o.y,point.x-o.x)*180/Math.PI+90;
+ return configureObject(o,{angle:step?snap(angle,step):angle});
+}
+export function alignObjects(floor,ids,axis,distribute=false){
+ if(!["x","y"].includes(axis))throw Error("Invalid alignment axis.");
+ const objects=floor.objects.filter(o=>ids.includes(o.id));
+ if(objects.length<(distribute?3:2))throw Error(distribute?"Select at least three objects.":"Select at least two objects.");
+ if(objects.some(o=>o.locked))throw Error("Unlock all selected objects first.");
+ if(distribute){
+  const ordered=[...objects].sort((a,b)=>a[axis]-b[axis]),first=ordered[0][axis],last=ordered.at(-1)[axis];
+  ordered.forEach((o,i)=>{o[axis]=first+(last-first)*i/(ordered.length-1);});
+ }else{
+  const center=objects.reduce((sum,o)=>sum+o[axis],0)/objects.length;
+  objects.forEach(o=>{o[axis]=center;});
+ }
+}
+// Conservative top-down footprint, including chair extents. Ellipses and
+// curved objects use enclosing rectangles, so warnings require review.
+export function objectFootprint(o){
+ let hx=o.w/2,hy=o.h/2;
+ if(isTable(o.type))for(const s of seatPositions(o)){
+  const a=s.angle*Math.PI/180,c=Math.abs(Math.cos(a)),d=Math.abs(Math.sin(a));
+  hx=Math.max(hx,Math.abs(s.x)+c*o.chairWidth/2+d*o.chairDepth/2);
+  hy=Math.max(hy,Math.abs(s.y)+d*o.chairWidth/2+c*o.chairDepth/2);
+ }
+ const a=o.angle*Math.PI/180,u={x:Math.cos(a),y:Math.sin(a)},v={x:-Math.sin(a),y:Math.cos(a)};
+ return {id:o.id,x:o.x,y:o.y,hx,hy,u,v,ex:Math.abs(u.x)*hx+Math.abs(v.x)*hy,ey:Math.abs(u.y)*hx+Math.abs(v.y)*hy};
+}
+export function footprintsOverlap(a,b){
+ const dx=b.x-a.x,dy=b.y-a.y;
+ if(Math.abs(dx)>=a.ex+b.ex-.001||Math.abs(dy)>=a.ey+b.ey-.001)return false;
+ const dot=(p,q)=>p.x*q.x+p.y*q.y;
+ for(const axis of [a.u,a.v,b.u,b.v]){
+  const distance=Math.abs(dx*axis.x+dy*axis.y);
+  const radius=a.hx*Math.abs(dot(a.u,axis))+a.hy*Math.abs(dot(a.v,axis))+b.hx*Math.abs(dot(b.u,axis))+b.hy*Math.abs(dot(b.v,axis));
+  if(distance>=radius-.001)return false;
+ }
+ return true;
+}
+export function layoutWarnings(floor){
+ const ignored=new Set(["door","entrance","window","aisle","dance"]);
+ const physical=floor.objects.filter(o=>!ignored.has(o.type)).map(o=>({object:o,box:objectFootprint(o)}));
+ const warnings=[];
+ for(let i=0;i<physical.length;i++){
+  const {object:o,box:a}=physical[i];
+  if(o.type!=="wall"&&(a.x-a.ex<-.001||a.y-a.ey<-.001||a.x+a.ex>floor.width+.001||a.y+a.ey>floor.height+.001))warnings.push({kind:"boundary",ids:[o.id],message:o.label+" may extend outside the floor."});
+  for(let j=i+1;j<physical.length;j++){
+   const {object:p,box:b}=physical[j];
+   if(o.type==="wall"&&p.type==="wall")continue;
+   if(footprintsOverlap(a,b))warnings.push({kind:"overlap",ids:[o.id,p.id],message:o.label+" / "+p.label+" — possible overlap."});
+   if(warnings.length>=200)return {warnings,truncated:true};
+  }
+ }
+ return {warnings,truncated:false};
+}
