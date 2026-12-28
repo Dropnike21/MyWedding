@@ -349,6 +349,15 @@ try{
   await page.waitForFunction(()=>window.__savedVenue?.floors[0].objects[0].seats.length===10);
   assert.ok(await page.locator('[data-action="save"]').isDisabled());
   assert.match(await page.locator("[data-save-status]").textContent(),/draft saved/);
+  await page.evaluate(async()=>{const mod=await import("/assets/venue-editor.js");window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:window.__savedVenue,save:async()=>{throw Error("Another organizer saved a newer draft.");}});});
+  assert.equal(await page.locator('[data-canvas] [data-seat]').count(),10);
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  await page.locator('[data-object-form] [name="w"]').fill("2");
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  await page.locator('[data-action="save"]').click();
+  await page.waitForFunction(()=>document.querySelector("[data-status]").textContent.includes("newer draft"));
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0].w),2);
+  assert.ok(await page.locator('[data-action="save"]').isEnabled());
   await page.locator('[data-action="duplicate"]').click();
   assert.equal(await page.locator('[data-canvas] [data-object]').count(),2);
   await page.locator('[data-action="undo"]').click();

@@ -1552,17 +1552,17 @@ async function renderVenue(){
     '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div>';
   const host=root.querySelector("#venue-designer-host"),actor=plannerFirestore.user?.uid;
   try{
-    const module=await import("./venue-editor.js?v=2");
+    const module=await import("./venue-editor.js?v=3");
     if(!host.isConnected||currentView!=="venue"||!canOpenPlannerView("venue"))return;
     let state=venueDraftSession;
     if(!state||state.actor!==actor){
-      state={actor,revision:0,plan:null,dirty:false,pending:false,cloud:false,status:"Draft only. Export JSON to keep a copy."};
+      state={actor,revision:0,editVersion:0,plan:null,dirty:false,pending:false,cloud:false,status:"Draft only. Export JSON to keep a copy."};
       venueDraftSession=state;
       if(remoteActive&&actor){
         state.loading=plannerFirestore.loadVenueDraft(actor).then(result=>{
           state.revision=result.revision;state.plan=result.plan;state.cloud=true;
           state.status=result.plan?"Private saved draft loaded.":"No saved layout yet. Create your working draft.";
-        }).catch(()=>{state.status="Cloud draft unavailable. Export JSON to keep your work; reopen after access is restored.";});
+        }).catch(()=>{state.status="Cloud draft unavailable. Export JSON to keep your work; use Reload saved draft after access is restored.";});
       }
     }
     await state.loading;
@@ -1570,13 +1570,15 @@ async function renderVenue(){
     host.removeAttribute("aria-busy");
     module.mountVenueEditor(host,{
       initialPlan:state.plan,dirty:state.dirty,status:state.status,
-      onChange:plan=>{if(venueDraftSession===state){state.plan=plan;state.dirty=true;}},
+      onChange:plan=>{if(venueDraftSession===state){state.plan=plan;state.dirty=true;state.editVersion++;}},
+      reload:()=>{if(venueDraftSession!==state||state.pending)return;if(state.dirty&&!confirm("Reload the saved venue draft and discard unsaved changes? Export your draft first if you want to keep it."))return;venueDraftSession=null;renderVenue();},
       save:state.cloud?async plan=>{
         if(venueDraftSession!==state||state.pending)throw Error("Draft save is already in progress or session changed.");
         state.pending=true;
+        const editVersion=state.editVersion;
         try{
           state.revision=await plannerFirestore.saveVenueDraft(actor,plan,state.revision);
-          if(JSON.stringify(state.plan)===JSON.stringify(plan)){state.dirty=false;state.status="Private venue draft saved.";}
+          if(state.editVersion===editVersion){state.dirty=false;state.status="Private venue draft saved.";}
         }finally{state.pending=false;}
       }:null
     });
@@ -1596,6 +1598,7 @@ function renderCurrent() {
   else renderEntity(currentView);
 }
 function switchPlanner(view,clear=true){
+  if(venueDraftSession?.pending&&currentView==="venue"){const picker=document.getElementById("planner-mobile-section");if(picker)picker.value="venue";return;}
   if(!["overview","settings","guestguide","visuals","budget","photos","reports","operations","venue",...Object.keys(schemas)].includes(view))view="overview";
   if(remoteActive&&!canOpenPlannerView(view)){alert("This section is not available to your organizer role.");return;}
   if(["budget","contributions"].includes(view) && organizerRole==="coordinator")view="vendors";
@@ -1769,7 +1772,7 @@ function applyRoleUI(role){
     signout.className="button outlined planner-compact";
     signout.textContent="Sign out";
     document.querySelector(".planner-toolbar-actions")?.appendChild(signout);
-    signout.addEventListener("click",async()=>{if(unsavedChanges||venueDraftSession?.dirty||venueDraftSession?.pending){alert("Save your planning and venue draft changes before signing out. Export a venue draft if cloud access is unavailable.");return;}await plannerFirestore.signOut();});
+    signout.addEventListener("click",async()=>{if(unsavedChanges||venueDraftSession?.pending){alert("Finish saving before signing out.");return;}if(venueDraftSession?.dirty&&!confirm("Sign out and discard unsaved venue changes? Export your draft first if you want to keep it."))return;await plannerFirestore.signOut();});
   }
   signout.hidden=false;
   let retry=document.getElementById("planner-retry-save");

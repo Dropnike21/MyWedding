@@ -21,3 +21,5 @@ This is a development prototype, not a production seating migration. Do not publ
 ## Draft persistence milestone
 
 The single working draft is capped at 350 KB UTF-8 client-side, with server-side field, length, actor and monotonic revision checks. Cloud saves use transactions and reject stale revisions; there is no silent last-writer-wins overwrite. The geometry payload is validated by the editor, not parsed by rules. Draft saving is separate from existing planning writes. The next milestone must use a separate approved assignment model with transactional seat occupancy, and an explicit legacy migration report.
+
+If a save conflicts or cloud access is unavailable, retain the in-memory draft, export a copy, and explicitly reload. Reload and sign-out ask before discarding unsaved geometry. No automatic merge of two layouts is attempted.
