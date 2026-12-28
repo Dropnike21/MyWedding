@@ -125,6 +125,38 @@ let organizerProfile = null;
 let saveRevision=0;
 let unsavedChanges=false;
 let venueDraftSession=null;
+// Read-only approved seating projection. Never add it to db or the write queue.
+let approvedVenueState={status:"legacy",snapshot:null},approvedReadSequence=0,approvedModule=null;
+async function refreshApprovedSeating(){
+  const request=++approvedReadSequence,actor=plannerFirestore.user?.uid;
+  approvedVenueState={status:"loading",snapshot:null};
+  try{
+    const module=await import("./venue-approved-summary.js?v=1");
+    const snapshot=await plannerFirestore.loadApprovedVenue(actor);
+    if(request!==approvedReadSequence||plannerFirestore.user?.uid!==actor||!remoteActive)return false;
+    if(snapshot)module.approvedSeating(snapshot,db.guests);
+    approvedModule=module;approvedVenueState={status:snapshot?"approved":"legacy",snapshot};
+  }catch(error){
+    if(request!==approvedReadSequence||plannerFirestore.user?.uid!==actor||!remoteActive)return false;
+    approvedVenueState={status:"unavailable",snapshot:null};
+  }
+  return true;
+}
+function approvedProjection(){
+  return approvedVenueState.status==="approved"?approvedModule.approvedSeating(approvedVenueState.snapshot,db.guests):null;
+}
+function approvedLocation(guest,projection=approvedProjection()){
+  if(projection)return approvedModule.seatLocationLabel(projection,guest.id);
+  return approvedVenueState.status==="legacy"?String(guest.table||""):"Approved seating unavailable";
+}
+function seatingNotice(){
+  return approvedVenueState.status==="unavailable"?"<section class='planner-card'><h3>Approved seating unavailable</h3><p>We could not verify whether a layout is approved. Legacy table editing and seating reports are disabled until the seating source can be verified.</p><button data-jump='"+esc(currentView)+"'>Retry seating connection</button></section>":"";
+}
+function approvedSeatingCard(projection){
+  if(!projection)return "";
+  const p=projection;
+  return '<section class="planner-card"><div class="planner-card-head"><h3>Approved seating · revision '+p.revision+'</h3><button data-jump="venue">Open Venue &amp; seating</button></div><div class="planner-metrics compact">'+metric("Assigned / capacity",p.assigned+" / "+p.capacity,(p.capacity-p.assigned)+" available seats")+metric("Unassigned confirmed",p.unassigned,"Review changes since approval")+metric("Checked in",p.checkedIn+" / "+p.confirmed,p.checkInMismatch+" parties with attendance mismatch")+metric("Seats to review",p.unavailable+p.declined+p.excess,"Unavailable, declined or excess reservations")+'</div><p class="planner-muted">Assignments are taken from the approved layout, not the editable draft. Attendance for split or partially seated parties is counted only in party totals; exact individual arrival seats are not known.</p><div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Floor / seating object</th><th>Capacity</th><th>Assigned</th><th>Free</th><th>Confirmed</th><th>Checked in</th><th>Review</th></tr></thead><tbody>'+p.groups.map(g=>'<tr><td>'+esc(g.floorName+" / "+g.name)+'</td><td>'+g.capacity+'</td><td>'+g.assigned+'</td><td>'+g.free+'</td><td>'+esc(g.confirmed===null?"Party-level":g.confirmed)+'</td><td>'+esc(g.checkedIn===null?"Party-level":g.checkedIn)+'</td><td>'+esc(g.unavailable||g.declined?(g.unavailable+g.declined)+" seats to review":"—")+'</td></tr>').join("")+'</tbody></table></div></section>';
+}
 window.addEventListener("beforeunload",event=>{if(remoteActive&&(unsavedChanges||venueDraftSession?.dirty||venueDraftSession?.pending)){event.preventDefault();event.returnValue="";}});
 
 function setSyncState(label,bad=false) {
@@ -736,9 +768,12 @@ function renderEntity(view) {
   const records=showArchived ? allRecords : active(allRecords);
   if(view==="timeline")records.sort((a,b)=>String(a.time||"99:99").localeCompare(String(b.time||"99:99")));
   const selected=allRecords.find(r=>r.id===selectedId)||null;
-  const filtered=records.filter(r=>JSON.stringify(r).toLowerCase().includes(search.toLowerCase())&&(view!=="guests"||guestMatchesFilter(r,guestFilter)));
+  const projection=view==="guests"?approvedProjection():null;
+  const legacy=approvedVenueState.status==="legacy";
+  const fields=view==="guests"&&!legacy?schema.fields.filter(f=>f[0]!=="table"):schema.fields;
+  const filtered=records.filter(r=>(JSON.stringify(r)+(view==="guests"&&projection?approvedLocation(r,projection):"")).toLowerCase().includes(search.toLowerCase())&&(view!=="guests"||guestMatchesFilter(r,guestFilter)));
   const guestSummary=view==="guests"?guestAttendanceSummary(db.guests):null;
-  const seating=["guests","tables"].includes(view)?seatingSummary(db.guests,db.tables):null;
+  const seating=legacy&&["guests","tables"].includes(view)?seatingSummary(db.guests,db.tables):null;
   const ledger=view==="contributions"?contributionTotals(db.contributions):null;
   const comparisons=view==="vendors"?supplierComparison(db.vendors):null;
   const formRec=selected||defaultRecord(view);
@@ -752,10 +787,11 @@ function renderEntity(view) {
     (comparisons?'<section class="planner-card"><div class="planner-card-head"><h3>Quotation comparison</h3></div><p class="planner-muted">Compare suppliers within each category. Mark alternative quotations Comparison only to exclude their unpaid costs from the forecast. Confirm package inclusions before selecting a supplier.</p>'+(comparisons.length?comparisons.map(group=>'<h4>'+esc(group.category)+'</h4><div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Supplier</th><th>Quote</th><th>Package</th><th>Valid until</th><th>Contract</th><th>Budget</th></tr></thead><tbody>'+group.options.map(v=>'<tr><td><button data-open-view="vendors" data-open-id="'+esc(v.id)+'">'+esc(v.name)+'</button></td><td>'+(num(v.quote)>0?money.format(v.quote):"Not quoted")+'</td><td>'+esc(v.package||"—")+'</td><td>'+dateLabel(v.quoteValidUntil)+'</td><td>'+esc(v.contractStatus||"—")+'</td><td>'+esc(v.forecastTreatment||"Include")+'</td></tr>').join("")+'</tbody></table></div>').join(""):empty("Add supplier quotations to compare."))+'</section>':"")+
     (ledger?'<p class="planner-muted">Historical actual deposits minus withdrawals. These are not current cash on hand and are not added to the manual funding balance or counted as expenses. Reconcile cash available separately.</p><div class="planner-metrics compact">'+["Civil","Garden"].map(f=>metric(f+" net contributions",money.format(ledger[f].net),"Angela "+money.format(ledger[f].Angela)+" · Joseph "+money.format(ledger[f].Joseph)+" · Other "+money.format(ledger[f].Other))).join("")+"</div>":"")+
     (seating?'<section class="planner-card"><div class="planner-card-head"><h3>Seating &amp; check-in</h3><button data-jump="'+(view==="tables"?"guests":"tables")+'">'+(view==="tables"?"Back to guests":"Manage tables")+'</button></div><div class="planner-metrics compact">'+metric("Confirmed / capacity",seating.confirmed+" / "+seating.capacity,"Registered tables")+metric("Unassigned confirmed",seating.unassigned,seating.unknownTable+" at unknown tables")+metric("Checked in",seating.checkedIn,seating.checkInMismatch+" parties with attendance mismatch")+metric("Dietary notes",seating.dietary,"Confirmed parties, not individual meals")+'</div><div class="planner-table-wrap"><table class="planner-table"><thead><tr><th>Table</th><th>Capacity</th><th>Reserved</th><th>Confirmed</th><th>Checked in</th><th>Capacity warning</th></tr></thead><tbody>'+seating.groups.map(t=>'<tr><td>'+esc(t.name)+'</td><td>'+t.capacity+'</td><td>'+t.reserved+'</td><td>'+t.confirmed+'</td><td>'+t.checkedIn+'</td><td>'+esc(t.confirmed>t.capacity?"Confirmed over capacity":t.reserved>t.capacity?"Reserved over capacity":"Within capacity")+'</td></tr>').join("")+'</tbody></table></div></section>':"")+
+    (view==="guests"?(approvedSeatingCard(projection)||seatingNotice()):"")+
     (guestSummary?'<div class="planner-metrics compact">'+metric("Invited parties",guestSummary.parties,guestSummary.seats+" seats reserved")+metric("Confirmed seats",guestSummary.confirmed,guestSummary.pending+" pending · "+guestSummary.maybe+" maybe")+metric("Invitations marked sent",guestSummary.sent,(guestSummary.parties-guestSummary.sent)+" not yet marked sent")+metric("Follow-up parties",guestSummary.followups,guestSummary.declined+" seats declined")+"</div>":"")+
     '<section class="planner-list-card planner-list-card-full"><div class="planner-list-tools"><input type="search" id="planner-search" placeholder="Search '+esc(schema.title.toLowerCase())+'" value="'+esc(search)+'" />'+(view==="guests"?'<label for="guest-filter">Filter</label><select id="guest-filter">'+["All","Unsent","Sent","Follow up","Pending","Yes","Maybe","No","Dietary notes","Not checked in"].map(x=>'<option'+(guestFilter===x?' selected':'')+'>'+esc(x)+'</option>').join("")+'</select>':"")+'<span>'+filtered.length+' matching</span></div>'+
       (filtered.length?'<div class="planner-table-wrap"><table class="planner-table"><thead><tr>'+schema.columns.map(c=>'<th>'+esc(c[1])+'</th>').join("")+'</tr></thead><tbody>'+
-        filtered.map(r=>'<tr data-record="'+esc(r.id)+'">'+schema.columns.map(c=>'<td>'+cellValue(c[0],r[c[0]],r)+'</td>').join("")+'</tr>').join("")+
+        filtered.map(r=>'<tr data-record="'+esc(r.id)+'">'+schema.columns.map(c=>'<td>'+(view==="guests"&&c[0]==="table"&&!legacy?esc(approvedLocation(r,projection)):cellValue(c[0],r[c[0]],r))+'</td>').join("")+'</tr>').join("")+
       '</tbody></table></div>':empty("Create the first "+schema.singular+" using + New "+schema.singular+"."))+
     '</section>'+
     '<dialog class="planner-record-modal" id="planner-record-modal" aria-labelledby="planner-record-modal-title">'+
@@ -766,7 +802,7 @@ function renderEntity(view) {
             '<button type="button" class="planner-modal-close" id="planner-modal-close" aria-label="Close">×</button>'+
           '</div>'+
         '</div>'+
-        '<form id="planner-entity-form" class="planner-form-grid">'+schema.fields.map(f=>formField(f[0],f[1],f[2],formRec[f[0]],f[3],f[4])).join("")+
+        '<form id="planner-entity-form" class="planner-form-grid">'+fields.map(f=>formField(f[0],f[1],f[2],formRec[f[0]],f[3],f[4])).join("")+
           '<div class="planner-form-actions planner-field-wide"><button class="button primary" type="submit">'+(selected?'Save changes':'Add '+esc(schema.singular))+'</button><button class="button subtle" type="button" id="planner-cancel">Cancel</button></div>'+
         '</form>'+
         (view==="guests"&&selected&&!selected.archived?'<div id="guest-venue-seat-panel" class="planner-field-wide"><p>Loading venue draft seating…</p></div>':"")+
@@ -790,7 +826,7 @@ function renderEntity(view) {
   root.querySelector("#planner-refresh-guests")?.addEventListener("click",async()=>{
     const button=root.querySelector("#planner-refresh-guests");if(button?.disabled)return;
     const original=button?.textContent;if(button){button.disabled=true;button.textContent="Refreshing…";}
-    try{db.guests=await plannerFirestore.refreshGuests();if(currentView==="guests")renderEntity(view)}catch(error){alert("Could not refresh attendance. Save pending changes and try again. "+(error?.message||""))}finally{if(button){button.disabled=false;button.textContent=original;}}
+    try{db.guests=await plannerFirestore.refreshGuests();if(currentView==="guests"&&await refreshApprovedSeating()&&currentView==="guests")renderEntity(view)}catch(error){alert("Could not refresh attendance. Save pending changes and try again. "+(error?.message||""))}finally{if(button){button.disabled=false;button.textContent=original;}}
   });
   root.querySelector("#guest-filter")?.addEventListener("change",e=>{guestFilter=e.target.value;selectedId=null;recordModalOpen=false;renderEntity(view)});
   root.querySelector("#planner-archived-toggle").addEventListener("click",()=>{
@@ -823,7 +859,8 @@ function renderEntity(view) {
   root.querySelector("#planner-entity-form")?.addEventListener("submit",e=>{
     e.preventDefault();if(!e.currentTarget.reportValidity())return;
     const fd=new FormData(e.currentTarget), record={...(selected||defaultRecord(view))};
-    schema.fields.forEach(f=>record[f[0]]=recordValue(view,f[0],fd.get(f[0])));
+    if(view==="tables"&&approvedVenueState.status!=="legacy"){alert("Configure furniture in Venue & seating.");return;}
+    fields.forEach(f=>record[f[0]]=recordValue(view,f[0],fd.get(f[0])));
     if(view==="guests"){
       if(record.followUpDate&&record.invitationSentDate&&record.followUpDate<record.invitationSentDate){alert("Follow-up cannot be before the sent date.");return;}
       if(!Number.isInteger(record.seats)||record.seats<1||record.seats>30){alert("Enter 1 to 30 seats per invitation.");return;}
@@ -1502,10 +1539,11 @@ function csvCell(value) {
   return '"'+s.replace(/"/g,'""')+'"';
 }
 function csvDocument(rows) {return "\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n")+"\r\n";}
-function reportRows(data,kind){
+function reportRows(data,kind,seatLabel=null){
+  const table=g=>seatLabel?seatLabel(g):g.table;
   const guests=active(data.guests),vendors=active(data.vendors),expenses=active(data.expenses);
-  if(kind==="guests")return [["Guest / party","Side","Reserved","RSVP","Confirmed","Table","Sent date","Follow-up","Checked in"],...guests.map(g=>[g.name,g.side,num(g.seats),g.rsvp,num(g.confirmed),g.table,g.invitationSentDate,g.followUpDate,num(g.checkedIn)])];
-  if(kind==="catering")return [["Party","Table","Confirmed seats","Dietary notes (party-level)"],...guests.filter(g=>g.rsvp==="Yes"&&num(g.confirmed)>0).map(g=>[g.name,g.table,Math.min(num(g.seats),num(g.confirmed)),g.dietary])];
+  if(kind==="guests")return [["Guest / party","Side","Reserved","RSVP","Confirmed","Table","Sent date","Follow-up","Checked in"],...guests.map(g=>[g.name,g.side,num(g.seats),g.rsvp,num(g.confirmed),table(g),g.invitationSentDate,g.followUpDate,num(g.checkedIn)])];
+  if(kind==="catering")return [["Party","Table","Confirmed seats","Dietary notes (party-level)"],...guests.filter(g=>g.rsvp==="Yes"&&num(g.confirmed)>0).map(g=>[g.name,table(g),Math.min(num(g.seats),num(g.confirmed)),g.dietary])];
   if(kind==="suppliers")return [["Supplier","Category","Status","Quotation PHP","Agreed PHP","Budget treatment","Package","Contract status","Quotation expires","Reserve by","Arrival time","Arrival status"],...vendors.map(v=>[v.name,v.category,v.status,num(v.quote),num(v.agreed),v.forecastTreatment||"Include",v.package,v.contractStatus,v.quoteValidUntil,v.reserveBy,v.arrivalTime,v.arrivalStatus])];
   if(kind==="contributions")return [["Date","Fund","Contributor","Description","Type","Amount PHP","Receipt reference"],...active(data.contributions).map(r=>[r.transactionDate,r.fund,r.contributor,r.name,r.direction,num(r.amount),r.receiptLink])];
   if(kind==="expenses")return [["Expense","Category","Status","Expected PHP","Actual PHP","Paid PHP","Due date","Receipt reference","Archived"],...(data.expenses||[]).map(x=>[x.name,x.category,x.status,num(x.expectedCost),num(x.actualCost),num(x.paid),x.dueDate,x.receiptLink,x.archived?"Yes":"No"])];
@@ -1519,14 +1557,18 @@ function allowedReports(role){
 function renderReports(){
   const labels={"guests":"Guest list & attendance","catering":"Catering & dietary summary","suppliers":"Supplier comparison","contributions":"Actual contributions","expenses":"Direct expense ledger","payments":"Supplier payments","budget-summary":"Budget by category","timeline":"Wedding-day run of show"};
   root.innerHTML=header("Reports & exports","Download a CSV snapshot of the latest data loaded in this organizer session.")+
+    (organizerRole!=="finance"?seatingNotice():"")+(approvedVenueState.status==="approved"&&organizerRole!=="finance"?'<p class="planner-muted">Guest and catering reports use approved seating revision '+approvedVenueState.snapshot.revision+'.</p>':"")+
     '<section class="planner-card"><p>Files may contain private wedding information. Share only the relevant report with authorized recipients. No invitation codes or guest contact details are included in the guest or catering exports.</p><div class="planner-mini-list">'+allowedReports(organizerRole).map(k=>'<button data-report="'+esc(k)+'"><span>'+esc(labels[k])+'</span><strong>CSV download</strong></button>').join("")+'</div></section>';
   root.querySelectorAll("[data-report]").forEach(b=>b.addEventListener("click",()=>{
     const kind=b.dataset.report;if(!allowedReports(organizerRole).includes(kind))return;
+    if(["guests","catering"].includes(kind)&&approvedVenueState.status!=="legacy"&&approvedVenueState.status!=="approved"){alert("Verify the seating source before exporting guest or catering reports.");return;}
+    const projection=["guests","catering"].includes(kind)?approvedProjection():null;
     if(!confirm("Download "+labels[kind]+"? Keep the exported file private."))return;
-    const rows=kind==="budget-summary"?[["Category","Allocated PHP","Projected PHP","Paid PHP","Headroom PHP"],...db.budgetCategories.map(c=>[c.name,num(c.allocated),categoryForecast(c.name),categoryPaid(c.name),num(c.allocated)-categoryForecast(c.name)]),["WEDDING TOTAL (budget vs all forecast)",num(db.settings.budget),totalCommitted(),totalPaid(),num(db.settings.budget)-totalCommitted()]]:reportRows(db,kind);
+    const rows=kind==="budget-summary"?[["Category","Allocated PHP","Projected PHP","Paid PHP","Headroom PHP"],...db.budgetCategories.map(c=>[c.name,num(c.allocated),categoryForecast(c.name),categoryPaid(c.name),num(c.allocated)-categoryForecast(c.name)]),["WEDDING TOTAL (budget vs all forecast)",num(db.settings.budget),totalCommitted(),totalPaid(),num(db.settings.budget)-totalCommitted()]]:reportRows(db,kind,projection?g=>approvedLocation(g,projection):null);
     const url=URL.createObjectURL(new Blob([csvDocument(rows)],{type:"text/csv;charset=utf-8"}));
     const a=document.createElement("a");a.href=url;a.download="wedding-"+kind+"-"+todayISO()+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
   }));
+  bindJumps();
 }
 function dayOperations(data){
   const timeline=active(data.timeline).slice().sort((a,b)=>String(a.time||"99:99").localeCompare(String(b.time||"99:99")));
@@ -1535,12 +1577,13 @@ function dayOperations(data){
   return {timeline,suppliers,next,done:timeline.filter(t=>t.status==="Done").length,arrived:suppliers.filter(v=>["On site","Completed"].includes(v.arrivalStatus)).length,delayed:suppliers.filter(v=>v.arrivalStatus==="Delayed").length};
 }
 function renderOperations(){
-  const ops=dayOperations(db), seats=seatingSummary(db.guests,db.tables);
+  const ops=dayOperations(db), projection=approvedProjection(), seats=projection||seatingSummary(db.guests,approvedVenueState.status==="legacy"?db.tables:[]);
   root.innerHTML=header("Wedding-day operations","Coordinator dashboard · manual status updates, Philippine time.","<button class='button outlined planner-compact' data-jump='timeline'>Edit timeline</button>")+
     '<div class="planner-metrics compact">'+metric("Timeline completed",ops.done+" / "+ops.timeline.length)+metric("Suppliers arrived",ops.arrived+" / "+ops.suppliers.length,ops.delayed+" delayed")+metric("Guest check-ins",seats.checkedIn+" / "+seats.confirmed)+metric("Next activity",ops.next?.time||"—",ops.next?.title||"No open activities")+'</div>'+
     '<section class="planner-card"><div class="planner-card-head"><h3>Run of show</h3><button data-jump="timeline">Manage timeline</button></div><div class="planner-mini-list">'+(ops.timeline.length?ops.timeline.map(t=>'<button data-open-view="timeline" data-open-id="'+esc(t.id)+'"><span>'+esc(t.time+" · "+t.title)+'</span><small>'+esc(t.location||"")+" · "+esc(t.owner||"Unassigned")+'</small>'+statusBadge(t.status)+'</button>').join(""):empty("Add timeline activities."))+'</div></section>'+
     '<section class="planner-card"><div class="planner-card-head"><h3>Booked supplier arrivals</h3><button data-jump="vendors">Manage suppliers</button></div><div class="planner-mini-list">'+(ops.suppliers.length?ops.suppliers.map(v=>'<button data-open-view="vendors" data-open-id="'+esc(v.id)+'"><span>'+esc((v.arrivalTime||"Time TBD")+" · "+v.name)+'</span><small>'+esc(v.dayContact||"No point of contact")+'</small>'+statusBadge(v.arrivalStatus||"Expected")+'</button>').join(""):empty("No booked suppliers yet."))+'</div></section>'+
-    '<section class="planner-card"><div class="planner-card-head"><h3>Reception</h3><button data-jump="guests">Manage check-ins</button></div><p>'+seats.unassigned+' confirmed seats unassigned · '+seats.dietary+' parties with dietary notes · '+seats.checkInMismatch+' check-in mismatches</p></section>';
+    (projection?approvedSeatingCard(projection):approvedVenueState.status!=="legacy"?seatingNotice():'<section class="planner-card"><div class="planner-card-head"><h3>Reception</h3><button data-jump="guests">Manage check-ins</button></div><p>'+seats.unassigned+' confirmed seats unassigned · '+seats.dietary+' parties with dietary notes · '+seats.checkInMismatch+' check-in mismatches</p></section>')+
+    (projection?'<section class="planner-card"><button data-jump="guests">Manage guest check-ins</button></section>':"");
   bindJumps();
 }
 function renderWebsiteImages(){
@@ -1645,6 +1688,7 @@ function renderCurrent() {
   else if(currentView==="reports")renderReports();
   else if(currentView==="operations")renderOperations();
   else if(currentView==="venue")renderVenue();
+  else if(currentView==="tables"&&approvedVenueState.status!=="legacy"){root.innerHTML=header("Reception seating","Tables and chairs are configured in Venue & seating.")+(approvedSeatingCard(approvedProjection())||seatingNotice());bindJumps();}
   else renderEntity(currentView);
 }
 function switchPlanner(view,clear=true){
@@ -1664,7 +1708,10 @@ function switchPlanner(view,clear=true){
   });
   const mobileSelector=document.getElementById("planner-mobile-section");
   if(mobileSelector && mobileSelector.value!==navView) mobileSelector.value=navView;
-  renderCurrent();
+  if(remoteActive&&organizerRole!=="finance"&&["guests","tables","reports","operations"].includes(view)){
+    root.innerHTML=header("Loading seating…","Checking the approved venue layout.")+'<p role="status" class="planner-muted">Reading the seating source from Firebase…</p>';
+    void refreshApprovedSeating().then(ok=>{if(ok&&currentView===view)renderCurrent();});
+  }else renderCurrent();
   if(previousView!==view&&document.body.dataset.activeView==="planner"){
     // Do not inherit a deep scroll position from a different planner section.
     const workspace=document.getElementById("planner-workspace");
@@ -1714,6 +1761,8 @@ document.getElementById("planner-import-file").addEventListener("change",async e
 document.getElementById("planner-reset").addEventListener("click",async()=>{
   if(remoteActive){
     if(organizerRole!=="owner")return;
+    if(unsavedChanges||venueDraftSession?.pending||venueDraftSession?.dirty){alert("Finish or export your changes before clearing planning data.");return;}
+    try{const actor=plannerFirestore.user?.uid;const [approved,draft,alternatives]=await Promise.all([plannerFirestore.loadApprovedVenue(actor),plannerFirestore.loadVenueDraft(actor),plannerFirestore.listVenueAlternatives(actor)]);if(approved||draft.plan||alternatives.length){alert("Planning reset is disabled while saved venue layouts exist. This prevents leaving seating assignments linked to deleted guests.");return;}}catch{alert("Could not verify saved venue layouts. Planning reset was not performed.");return;}
     const verified=prompt(
       "This permanently clears Planning Studio event details, guests, suppliers, expenses, payments, contribution history, reception tables, checklist, timeline, decisions and team records. Budget headings stay but reset to ₱0.\n\nType CLEAR to continue."
     );
@@ -1749,7 +1798,7 @@ document.getElementById("planner-reset").addEventListener("click",async()=>{
 
 function lockPlanner(message="Sign in with your organizer Google account to open the wedding workspace.", canSignIn=true) {
   remoteActive=false;
-  venueDraftSession=null;
+  venueDraftSession=null;approvedReadSequence++;approvedVenueState={status:"legacy",snapshot:null};approvedModule=null;
   archiveLoadSequence++;
   root.replaceChildren();
   issuedInvitationLink="";issuedInvitationMessage="";
@@ -1883,7 +1932,7 @@ async function initializePlanner(){
       const applyCivilWedding=!String(db.settings.ceremony||"").trim();
       if(applyCivilWedding)db.settings.ceremony="Civil wedding";
       localStorage.removeItem(STORAGE_KEY);
-      remoteActive=true;
+      remoteActive=true;approvedReadSequence++;approvedVenueState={status:"unavailable",snapshot:null};approvedModule=null;
       if(applyCivilWedding)plannerFirestore.queue(db).catch(error=>console.warn("Could not save civil-wedding default:",error?.code||error));
       applyRoleUI(organizerProfile.role);
       selectedId=null;search="";showArchived=false;
