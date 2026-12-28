@@ -33,7 +33,7 @@ export function floorBlueprint(raw,floorId,options={}){
  const sy=bottom+.65,bar=Math.min(5,Math.max(1,Math.floor(f.width/3)));
  body+='<path d="M '+n(left)+' '+n(sy)+' h '+bar+' M '+n(left)+' '+n(sy-.12)+' v .24 M '+n(left+bar)+' '+n(sy-.12)+' v .24" stroke="#243b34" stroke-width=".045"/>'+text(left+bar/2,sy+.36,bar+" m",scale);
  body+=text((left+right)/2,bottom+1.12,"Grid: 1 m · Verify dimensions on site · Not a certified architectural plan",Math.min(scale,.28));
- const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[minX,minY,w,h].map(n).join(" ")+'" width="1600" height="'+Math.max(1,Math.round(1600*h/w))+'" font-family="Arial, sans-serif" role="img" aria-label="Wedding floor plan">'+body+'</svg>';
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[minX,minY,w,h].map(n).join(" ")+'" width="'+Math.max(1,Math.round(1600*Math.min(1,w/h)))+'" height="'+Math.max(1,Math.round(1600*Math.min(1,h/w)))+'" font-family="Arial, sans-serif" role="img" aria-label="Wedding floor plan">'+body+'</svg>';
  return {svg,width:w,height:h,title,legend:f.objects.map((o,i)=>[tag(index,i),CATALOG[o.type].label,dimensions(o),o.seats.length])};
 }
 export function furnitureInventoryRows(raw,floorId=null){

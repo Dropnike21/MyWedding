@@ -778,6 +778,51 @@ try{
   await page.close();
   console.log("PASS owner approval review, stale review and distinct approved guest seating");
  }
+ // Supplier drawings and private coordinator exports use separate data.
+ {
+  const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true,reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js"),panel=await import("/assets/venue-export-panel.js");
+    const plan=m.createPlan(),o=m.createObject("round",4,4,{label:"PRIVATE FAMILY",capacity:6});plan.floors[0].objects.push(o);
+    plan.floors.push(m.createFloor("Upper floor",10,8));
+    const assignments=[{guestId:"g1",seatId:o.seats[0].id}],guests=[{id:"g1",name:"PRIVATE GUEST",rsvp:"Yes",seats:1,contact:"SECRET CONTACT",code:"SECRET CODE"}];
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments,guests});
+    window.__showApprovedExports=()=>panel.mountVenueExports(document.querySelector("#planner-workspace"),{getSource:()=>({revision:3,plan,assignments}),getGuests:()=>guests});
+  });
+  await page.locator('[data-action="export-panel"]').click();
+  assert.equal(await page.locator('[data-venue-export="seating"]').isVisible(),false);
+  async function download(kind){
+   const pending=page.waitForEvent("download");await page.locator('[data-venue-export="'+kind+'"]').click();
+   const d=await pending;return {name:d.suggestedFilename(),data:await readFile(await d.path())};
+  }
+  const svg=await download("svg");assert.match(svg.name,/working-draft-floor-1\.svg$/);assert.match(svg.data.toString(),/F1-01/);assert.doesNotMatch(svg.data.toString(),/PRIVATE|SECRET/);
+  const png=await download("png");assert.equal(png.data.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+  const csv=await download("inventory");assert.match(csv.data.toString(),/Table chair/);assert.doesNotMatch(csv.data.toString(),/PRIVATE|SECRET/);
+  const popupPromise=page.waitForEvent("popup");
+  await page.locator('[data-venue-export="print-all"]').click();
+  const popup=await popupPromise;await popup.locator("#print").waitFor();
+  assert.equal(await popup.locator("svg").count(),2);assert.equal(await popup.locator("table").count(),2);
+  assert.doesNotMatch(await popup.locator("body").textContent(),/PRIVATE|SECRET/);await popup.close();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.evaluate(()=>window.__showApprovedExports());
+  assert.match(await page.locator("[data-export-source]").textContent(),/Approved seating revision 3/);
+  page.once("dialog",d=>d.accept());
+  const privateCsv=await download("seating");assert.match(privateCsv.data.toString(),/PRIVATE GUEST/);assert.doesNotMatch(privateCsv.data.toString(),/SECRET CONTACT|SECRET CODE/);
+  await page.close();
+  console.log("PASS supplier SVG/PNG/print and private approved seating CSV exports");
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){
