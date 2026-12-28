@@ -37,3 +37,7 @@ Guest profiles have a separate draft seat selector: choose floor and furniture, 
 ## Architecture and reusable furniture
 
 Two-point wall drawing creates a metric rectangular wall at the measured midpoint and rotation; default thickness 0.2 m can be edited. Measure mode is a temporary two-point distance guide, not a persisted object. Presets store furniture geometry, chair dimensions, per-side configuration and capacity, never occupant or seat IDs. Instantiation creates fresh IDs. Moving an unlocked object between floors preserves its ID and all seat IDs; the destination center is clamped to the floor. Quarter-turn rotation and all mutations participate in undo/redo. These are basic architectural tools, not structural or egress certification. Wall openings, multi-selection, trace images and drag-resize handles remain future work.
+
+## Direct manipulation and diagnostics
+
+Unlocked selected objects have center-based resize and rotation handles. Grid snap rounds dimensions to 0.1 m and rotation to 15 degrees. Multi-select mode toggles objects and supports center alignment, equal center spacing and duplication with new IDs. Check layout highlights conservative oriented rectangular footprints including generated table chairs. Curved furniture may generate false positives; walls may intersect intentionally, door/window/entrance/aisle/dance zones are excluded. No egress, path-width or structural certification. The checks are opt-in and advisory. Reference-image tracing and persistent grouping are not implemented in this milestone.
