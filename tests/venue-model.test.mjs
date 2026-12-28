@@ -28,3 +28,17 @@ test("multiple floors round-trip; import rejects duplicate IDs",()=>{
  assert.deepEqual(m.validatePlan(JSON.parse(JSON.stringify(p))),p);
  p.floors[1].objects.push(p.floors[0].objects[0]);assert.throws(()=>m.validatePlan(p),/duplicate/);
 });
+
+test("seating assignments reject double booking, missing chairs and excess party size",()=>{
+ const p=m.createPlan(),a=m.createObject("round",4,4,{capacity:4});p.floors[0].objects.push(a);
+ const guests=[{id:"family",seats:2,rsvp:"Pending"},{id:"friend",seats:1,rsvp:"Yes"}];
+ const assigned=m.assignSeats(p,[],guests,"family",a.seats.slice(0,2).map(s=>s.id));
+ assert.equal(m.availableSeats(p,assigned,a.id).length,2);
+ assert.throws(()=>m.assignSeats(p,assigned,guests,"friend",[a.seats[0].id]),/already assigned/);
+ assert.throws(()=>m.assignSeats(p,assigned,guests,"family",[a.seats[2].id]),/reserved seats/);
+ const resized=m.clone(p);resized.floors[0].objects[0]=m.configureObject(a,{w:1.8,x:6,angle:90});
+ assert.equal(m.validateAssignments(resized,assigned,guests),true);
+ resized.floors[0].objects[0]=m.configureObject(a,{capacity:1});
+ assert.throws(()=>m.validateAssignments(resized,assigned,guests),/missing/);
+ assert.equal(m.validateAssignments(p,assigned,[{...guests[0],rsvp:"No"},guests[1]]),true);
+});

@@ -134,3 +134,36 @@ export function validatePlan(raw){
   return floor;
  })};
 }
+
+// Assignment primitives for the future approved seating model. They never
+// mutate live guest records. A party can occupy several numbered seats.
+export function seatCatalog(plan){
+ const result=new Map();
+ for(const floor of plan.floors)for(const object of floor.objects)for(const seat of object.seats){
+  if(result.has(seat.id))throw Error("Duplicate seat ID.");
+  result.set(seat.id,{floorId:floor.id,objectId:object.id,number:seat.number});
+ }
+ return result;
+}
+export function validateAssignments(plan,assignments,guests){
+ const catalog=seatCatalog(plan),parties=new Map(guests.filter(g=>!g.archived).map(g=>[g.id,g])),used=new Set(),counts=new Map();
+ for(const a of assignments){
+  if(!catalog.has(a.seatId))throw Error("An assigned seat is missing from this layout.");
+  if(used.has(a.seatId))throw Error("Seat is already assigned.");
+  const guest=parties.get(a.guestId);
+  if(!guest)throw Error("Guest is unavailable.");
+  used.add(a.seatId);
+  const count=(counts.get(a.guestId)||0)+1;
+  if(count>Math.max(0,Number(guest.seats)||0))throw Error("Assignment exceeds the party's reserved seats.");
+  counts.set(a.guestId,count);
+ }
+ return true;
+}
+export function assignSeats(plan,assignments,guests,guestId,seatIds){
+ const next=[...assignments.map(a=>({...a})),...seatIds.map(seatId=>({guestId,seatId}))];
+ validateAssignments(plan,next,guests);return next;
+}
+export function availableSeats(plan,assignments,objectId){
+ const occupied=new Set(assignments.map(a=>a.seatId));
+ return [...seatCatalog(plan)].filter(([id,s])=>s.objectId===objectId&&!occupied.has(id)).map(([id,s])=>({id,...s}));
+}

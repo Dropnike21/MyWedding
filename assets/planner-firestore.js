@@ -4,7 +4,7 @@ import {
   GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, getDocs, collection, setDoc, writeBatch,
+  getFirestore, doc, getDoc, getDocFromServer, getDocs, collection, setDoc, writeBatch, runTransaction,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 
@@ -322,6 +322,37 @@ export class PlannerFirestoreStore {
     this.shadow = structuredClone(blank);
     this.publicDetailsError = null;
     return structuredClone(blank);
+  }
+
+  venueDraftRef(actorUid){
+    if(!actorUid||this.user?.uid!==actorUid||this.auth?.currentUser?.uid!==actorUid||!["owner","coordinator"].includes(this.role))throw Error("Authorized organizer session required.");
+    return doc(this.db,"weddings",WEDDING_ID,"venueDrafts","working");
+  }
+
+  async loadVenueDraft(actorUid){
+    const ref=this.venueDraftRef(actorUid);
+    const snap=await getDocFromServer(ref);
+    this.venueDraftRef(actorUid);
+    if(!snap.exists())return {revision:0,plan:null};
+    const data=snap.data();
+    if(!Number.isSafeInteger(data.revision)||data.revision<1||typeof data.geometry!=="string")throw Error("Invalid saved venue draft.");
+    return {revision:data.revision,plan:JSON.parse(data.geometry)};
+  }
+
+  async saveVenueDraft(actorUid,plan,expectedRevision){
+    const ref=this.venueDraftRef(actorUid);
+    const geometry=JSON.stringify(plan);
+    if(new TextEncoder().encode(geometry).length>350000)throw Error("Draft is too large for cloud saving. Export it as JSON instead.");
+    if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid draft revision.");
+    return runTransaction(this.db,async transaction=>{
+      this.venueDraftRef(actorUid);
+      const snap=await transaction.get(ref);
+      const revision=snap.exists()?snap.data().revision:0;
+      if(revision!==expectedRevision)throw Error("Another organizer saved a newer draft. Export your changes before reloading.");
+      this.venueDraftRef(actorUid);
+      transaction.set(ref,{revision:revision+1,geometry,updatedBy:actorUid,updatedAt:serverTimestamp()});
+      return revision+1;
+    });
   }
 
   canWriteSection(name) {

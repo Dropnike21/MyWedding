@@ -39,4 +39,20 @@ try{
   await assertSucceeds(setDoc(media(owner,"palette"),{...image(),src:"",colors:"#AABBCC,#123456"}));
   await assertSucceeds(setDoc(media(owner,"attire1"),{...image(),src:"data:image/jpeg;base64,/9j/AA=="}));
  });
+ await test("private venue draft: only owner/coordinator, revision checks and bounded payload",async()=>{
+  const draft=db=>doc(db,"weddings","main","venueDrafts","working");
+  const payload=(uid,revision)=>({revision,geometry:JSON.stringify({version:1,floors:[]}),updatedBy:uid,updatedAt:serverTimestamp()});
+  for(const [db,uid] of [[guest,"guest"],[visitor,"visitor"],[finance,"finance"]]){
+    await assertFails(getDoc(draft(db)));await assertFails(setDoc(draft(db),payload(uid,1)));
+  }
+  await assertFails(setDoc(draft(owner),payload("owner",2)));
+  await assertSucceeds(setDoc(draft(owner),payload("owner",1)));
+  await assertSucceeds(getDoc(draft(coordinator)));
+  await assertFails(setDoc(draft(coordinator),payload("coordinator",1)));
+  await assertFails(setDoc(draft(coordinator),payload("owner",2)));
+  await assertFails(setDoc(draft(coordinator),{...payload("coordinator",2),geometry:"x".repeat(350001)}));
+  await assertFails(setDoc(draft(coordinator),{...payload("coordinator",2),guests:[]}));
+  await assertSucceeds(setDoc(draft(coordinator),payload("coordinator",2)));
+  await assertFails(getDoc(draft(finance)));await assertFails(getDoc(draft(guest)));
+ });
 }finally{await env.cleanup();}
