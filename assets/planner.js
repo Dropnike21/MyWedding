@@ -1598,24 +1598,39 @@ async function renderGuestVenueSeats(host,guest){
 }
 async function renderVenue(){
   root.innerHTML=header("Venue & seating","2D venue design · private working draft")+
-    '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div>';
+    '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div><div id="venue-approval-host"></div>';
   const host=root.querySelector("#venue-designer-host");
   try{
     const module=await import("./venue-editor.js?v=9");
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||!canOpenPlannerView("venue"))return;
     host.removeAttribute("aria-busy");
+    let approvalPanel=null;
     module.mountVenueEditor(host,{
       initialPlan:state.plan,assignments:state.assignments,guests:venueGuests(),legacyTables:active(db.tables).map(t=>({id:t.id,name:t.name,capacity:t.capacity})),dirty:state.dirty,status:state.status,
-      onChange:(plan,assignments)=>updateVenueDraft(state,plan,assignments),
+      onChange:(plan,assignments)=>{updateVenueDraft(state,plan,assignments);approvalPanel?.refresh();},
       reload:()=>{if(venueDraftSession!==state||state.pending)return;if(state.dirty&&!confirm("Reload the saved venue draft and discard unsaved changes? Export geometry first; guest seat assignments are not included in exports."))return;venueDraftSession=null;renderVenue();},
       alternatives:state.cloud?{
         list:()=>plannerFirestore.listVenueAlternatives(state.actor),
         load:(id,revision)=>plannerFirestore.loadVenueAlternative(state.actor,id,revision),
         save:(id,name,plan,assignments,revision)=>plannerFirestore.saveVenueAlternative(state.actor,id,name,plan,assignments,revision)
       }:null,
-      save:state.cloud?(plan,assignments)=>persistVenueDraft(state,plan,assignments):null
+      save:state.cloud?async(plan,assignments)=>{try{await persistVenueDraft(state,plan,assignments);}finally{approvalPanel?.refresh();}}:null
     });
+    if(state.cloud&&organizerRole==="owner"&&remoteActive){
+      const approvalHost=root.querySelector("#venue-approval-host");
+      const approvalModule=await import("./venue-approval.js?v=1");
+      if(!approvalHost?.isConnected||venueDraftSession!==state||currentView!=="venue"||organizerRole!=="owner")return;
+      approvalPanel=approvalModule.mountVenueApproval(approvalHost,{
+        getSavedRevision:()=>venueDraftSession===state&&!state.dirty&&!state.pending&&!unsavedChanges&&organizerRole==="owner"?state.revision:0,
+        run:async payload=>{
+          if(venueDraftSession!==state||state.dirty||state.pending||unsavedChanges||organizerRole!=="owner"||payload.draftRevision!==state.revision)throw Error("Save the current draft before reviewing.");
+          state.pending=true;host.inert=true;
+          try{return (await callWeddingFunction("reviewVenuePublication")(payload)).data;}
+          finally{state.pending=false;host.inert=false;}
+        }
+      });
+    }
   }catch(error){if(host.isConnected){host.removeAttribute("aria-busy");host.textContent="Venue draft could not load. "+(error?.message||"Reopen this section to retry.");}}
 }
 function renderCurrent() {
