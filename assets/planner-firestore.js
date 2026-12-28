@@ -356,6 +356,14 @@ export class PlannerFirestoreStore {
     });
   }
 
+  async readVenueAttendance(actorUid){
+    this.venueDraftRef(actorUid);
+    // Read directly from the server; do not update shadow or queued writes.
+    const [snapshot,guests]=await Promise.all([this.loadApprovedVenue(actorUid),getDocsFromServer(collection(this.db,"weddings",WEDDING_ID,"guests"))]);
+    this.venueDraftRef(actorUid);
+    return {snapshot,guests:guests.docs.map(d=>{const g=d.data();return {id:d.id,name:g.name,seats:g.seats,confirmed:g.confirmed,rsvp:g.rsvp,checkedIn:g.checkedIn,archived:g.archived,cleared:g.cleared};})};
+  }
+
   async loadApprovedVenue(actorUid){
     this.venueDraftRef(actorUid);
     const ref=doc(this.db,"weddings",WEDDING_ID,"venueApproved","current"),snap=await getDocFromServer(ref);

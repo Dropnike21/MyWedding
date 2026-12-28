@@ -1,4 +1,4 @@
-import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue5";
+import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue6";
 import {mountMediaEditor,ALL_MEDIA_SLOTS} from "./wedding-media.js?v=20261227-media1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
@@ -1571,7 +1571,7 @@ function renderReports(){
   if(organizerRole!=="finance"&&approvedVenueState.status==="approved"){
     const host=document.createElement("div");root.append(host);
     const snapshot=approvedVenueState.snapshot,actor=plannerFirestore.user?.uid;
-    import("./venue-export-panel.js?v=1").then(module=>{
+    import("./venue-export-panel.js?v=2").then(module=>{
       if(!host.isConnected||currentView!=="reports"||plannerFirestore.user?.uid!==actor||organizerRole==="finance"||approvedVenueState.snapshot!==snapshot)return;
       module.mountVenueExports(host,{getSource:()=>approvedVenueState.snapshot===snapshot?snapshot:null,getGuests:()=>db.guests});
     }).catch(()=>{if(host.isConnected)host.textContent="Venue exports could not load. Reopen Reports to retry.";});
@@ -1591,8 +1591,18 @@ function renderOperations(){
     '<section class="planner-card"><div class="planner-card-head"><h3>Run of show</h3><button data-jump="timeline">Manage timeline</button></div><div class="planner-mini-list">'+(ops.timeline.length?ops.timeline.map(t=>'<button data-open-view="timeline" data-open-id="'+esc(t.id)+'"><span>'+esc(t.time+" · "+t.title)+'</span><small>'+esc(t.location||"")+" · "+esc(t.owner||"Unassigned")+'</small>'+statusBadge(t.status)+'</button>').join(""):empty("Add timeline activities."))+'</div></section>'+
     '<section class="planner-card"><div class="planner-card-head"><h3>Booked supplier arrivals</h3><button data-jump="vendors">Manage suppliers</button></div><div class="planner-mini-list">'+(ops.suppliers.length?ops.suppliers.map(v=>'<button data-open-view="vendors" data-open-id="'+esc(v.id)+'"><span>'+esc((v.arrivalTime||"Time TBD")+" · "+v.name)+'</span><small>'+esc(v.dayContact||"No point of contact")+'</small>'+statusBadge(v.arrivalStatus||"Expected")+'</button>').join(""):empty("No booked suppliers yet."))+'</div></section>'+
     (projection?approvedSeatingCard(projection):approvedVenueState.status!=="legacy"?seatingNotice():'<section class="planner-card"><div class="planner-card-head"><h3>Reception</h3><button data-jump="guests">Manage check-ins</button></div><p>'+seats.unassigned+' confirmed seats unassigned · '+seats.dietary+' parties with dietary notes · '+seats.checkInMismatch+' check-in mismatches</p></section>')+
-    (projection?'<section class="planner-card"><button data-jump="guests">Manage guest check-ins</button></section>':"");
+    (projection?'<section class="planner-card"><button data-jump="guests">Manage guest check-ins</button></section><div id="attendance-map-host"></div>':"");
   bindJumps();
+  if(projection){
+    const host=root.querySelector("#attendance-map-host"),actor=plannerFirestore.user?.uid,snapshot=approvedVenueState.snapshot;
+    import("./venue-attendance.js?v=1").then(module=>{
+      if(!host?.isConnected||currentView!=="operations"||plannerFirestore.user?.uid!==actor||!remoteActive||!canOpenPlannerView("operations"))return;
+      module.mountAttendanceMap(host,{snapshot,guests:db.guests,
+        refresh:async()=>{if(!host.isConnected||!remoteActive||unsavedChanges||venueDraftSession?.pending)throw Error("Finish saving current edits before refreshing.");const data=await plannerFirestore.readVenueAttendance(actor);if(!host.isConnected||plannerFirestore.user?.uid!==actor||currentView!=="operations")throw Error("Organizer session changed.");if(!data.snapshot)throw Error("No approved layout is available.");return data;},
+        openGuest:id=>{if(!host.isConnected||!remoteActive||plannerFirestore.user?.uid!==actor||currentView!=="operations"||!canOpenPlannerView("guests"))return;if(unsavedChanges||venueDraftSession?.pending){alert("Finish saving changes before opening a guest record.");return;}if(!active(db.guests).some(g=>g.id===id)){switchPlanner("guests");return;}selectedId=id;recordModalOpen=true;switchPlanner("guests",false);}
+      });
+    }).catch(()=>{if(host?.isConnected)host.textContent="Attendance map unavailable. Reopen Wedding-day operations to retry.";});
+  }
 }
 function renderWebsiteImages(){
   root.innerHTML=header("Website images","Manage every guest-facing visual in one place.")+
@@ -1636,7 +1646,7 @@ async function renderGuestVenueSeats(host,guest){
   try{
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id)return;
-    const module=await import("./venue-guest-panel.js?v=7");
+    const module=await import("./venue-guest-panel.js?v=8");
     let approved=null,approvedUnavailable=false;
     if(remoteActive&&state.actor){try{approved=await plannerFirestore.loadApprovedVenue(state.actor);}catch{approvedUnavailable=true;}}
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id||venueDraftSession!==state)return;
@@ -1653,7 +1663,7 @@ async function renderVenue(){
     '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div><div id="venue-approval-host"></div>';
   const host=root.querySelector("#venue-designer-host");
   try{
-    const module=await import("./venue-editor.js?v=11");
+    const module=await import("./venue-editor.js?v=12");
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||!canOpenPlannerView("venue"))return;
     host.removeAttribute("aria-busy");
