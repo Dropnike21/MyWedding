@@ -54,3 +54,29 @@ test("draft assignments tolerate archived parties for recovery, prevent conflict
  const resized=m.clone(p);resized.floors[0].objects[0]=m.configureObject(table,{capacity:1});
  assert.throws(()=>m.validateDraftAssignments(resized,a),/missing/);
 });
+
+test("guest profile edits the same exact seat IDs without removing seats at other tables",()=>{
+ const p=m.createPlan(),a=m.createObject("round",4,4,{capacity:4}),b=m.createObject("rectangle",8,4,{capacity:4});p.floors[0].objects.push(a,b);
+ const guests=[{id:"g1",seats:3},{id:"g2",seats:1}];
+ let rows=m.draftAssign(p,[],guests,"g1",[a.seats[0].id,b.seats[0].id]);
+ rows=m.draftAssign(p,rows,guests,"g2",[a.seats[1].id]);
+ assert.throws(()=>m.replaceGuestObjectSeats(p,rows,guests,"g1",a.id,[a.seats[1].id]),/already assigned/);
+ assert.throws(()=>m.replaceGuestObjectSeats(p,rows,guests,"g1",a.id,[b.seats[2].id]),/this object/);
+ rows=m.replaceGuestObjectSeats(p,rows,guests,"g1",a.id,[a.seats[2].id]);
+ a.label="Renamed table";
+ assert.deepEqual(m.guestSeatLocations(p,rows,"g1").map(x=>[x.objectName,x.seats]),[["Renamed table",[3]],[b.label,[1]]]);
+ rows=m.replaceGuestObjectSeats(p,rows,guests,"g1",a.id,[]);
+ assert.equal(m.guestSeatLocations(p,rows,"g1").length,1);
+});
+test("legacy migration is a preview, skips ambiguity, declined parties and insufficient capacity",()=>{
+ const p=m.createPlan(),a=m.createObject("round",4,4,{capacity:3,label:"Family"}),b=m.createObject("round",8,4,{capacity:2,label:"Duplicate"}),c=m.createObject("round",8,8,{capacity:2,label:"Duplicate"});
+ p.floors[0].objects.push(a,b,c);
+ const guests=[{id:"one",name:"One",table:" family ",seats:2,rsvp:"Yes"},{id:"two",table:"Family",seats:2},{id:"three",table:"Duplicate",seats:1},{id:"four",table:"Missing",seats:1},{id:"five",table:"Family",seats:1,rsvp:"No"}];
+ const tables=[{name:"Family"},{name:"Duplicate"},{name:"Missing"}],original=[];
+ const result=m.previewLegacySeating(p,original,guests,tables);
+ assert.equal(result.added,2);assert.deepEqual(original,[]);
+ assert.deepEqual(result.rows.map(r=>r.status),["Ready","Review","Review","Review","Review"]);
+ assert.match(result.rows[1].reason,/Insufficient/);assert.match(result.rows[2].reason,/Multiple/);
+ assert.match(result.rows[3].reason,/No matching/);assert.match(result.rows[4].reason,/Declined/);
+ assert.equal(m.previewLegacySeating(p,result.assignments,guests,tables).added,0);
+});

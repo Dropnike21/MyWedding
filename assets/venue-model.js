@@ -189,3 +189,42 @@ export function draftSeatingSummary(plan,assignments,guests){
  for(const a of assignments)counts.set(a.guestId,(counts.get(a.guestId)||0)+1);
  return {capacity:seatCatalog(plan).size,assigned:assignments.length,parties:active.map(g=>({id:g.id,name:g.name,side:g.side,rsvp:g.rsvp,reserved:Math.max(0,Number(g.seats)||0),confirmed:g.rsvp==="Yes"?Math.min(Math.max(0,Number(g.seats)||0),Math.max(0,Number(g.confirmed)||0)):0,assigned:counts.get(g.id)||0})),unavailable:assignments.filter(a=>!active.some(g=>g.id===a.guestId)).length};
 }
+
+// All displays derive names and floor locations from stable IDs, not cached
+// labels. Changing a label or moving a table cannot break a seat assignment.
+export function guestSeatLocations(plan,assignments,guestId){
+ const ids=new Set(assignments.filter(a=>a.guestId===guestId).map(a=>a.seatId));
+ return plan.floors.flatMap(f=>f.objects.map(o=>({
+  floorId:f.id,floorName:f.name,objectId:o.id,objectName:o.label,
+  seats:o.seats.filter(s=>ids.has(s.id)).map(s=>s.number)
+ })).filter(o=>o.seats.length));
+}
+export function replaceGuestObjectSeats(plan,assignments,guests,guestId,objectId,seatIds){
+ const catalog=seatCatalog(plan);
+ if(!Array.isArray(seatIds)||seatIds.some(id=>catalog.get(id)?.objectId!==objectId))throw Error("Select seats from this object only.");
+ const remaining=assignments.filter(a=>!(a.guestId===guestId&&catalog.get(a.seatId)?.objectId===objectId));
+ if(!seatIds.length)return validateDraftAssignments(plan,remaining);
+ return draftAssign(plan,remaining,guests,guestId,seatIds);
+}
+export function previewLegacySeating(plan,assignments,guests,tables){
+ const key=v=>String(v||"").trim().toLowerCase();
+ const legacy=tables.filter(t=>!t.archived),objects=plan.floors.flatMap(f=>f.objects.filter(o=>isTable(o.type)));
+ let next=validateDraftAssignments(plan,assignments);
+ const rows=[];
+ for(const g of guests.filter(g=>!g.archived&&key(g.table))){
+  const row={guestId:g.id,name:g.name||"Unnamed party",table:g.table,reserved:Math.max(0,Number(g.seats)||0),status:"Review",reason:""};
+  const old=legacy.filter(t=>key(t.name)===key(g.table)),matches=objects.filter(o=>key(o.label)===key(g.table));
+  if(next.some(a=>a.guestId===g.id))row.reason="Already has draft seating; not overwritten.";
+  else if(g.rsvp==="No")row.reason="Declined party; review before allocating seats.";
+  else if(old.length!==1)row.reason=old.length?"Ambiguous legacy table name.":"Legacy table not found.";
+  else if(matches.length!==1)row.reason=matches.length?"Multiple matching venue tables.":"No matching venue table.";
+  else if(!Number.isInteger(row.reserved)||row.reserved<1)row.reason="Invalid reservation.";
+  else{
+   const free=availableSeats(plan,next,matches[0].id);
+   if(free.length<row.reserved)row.reason="Insufficient free seats; no partial allocation.";
+   else{next=draftAssign(plan,next,guests,g.id,free.slice(0,row.reserved).map(s=>s.id));row.status="Ready";row.reason="Allocate "+row.reserved+" free seats."; }
+  }
+  rows.push(row);
+ }
+ return {rows,assignments:next,added:next.length-assignments.length};
+}
