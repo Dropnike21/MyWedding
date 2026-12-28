@@ -1,4 +1,4 @@
-import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue3";
+import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue4";
 import {mountMediaEditor,ALL_MEDIA_SLOTS} from "./wedding-media.js?v=20261227-media1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
@@ -1586,7 +1586,7 @@ async function renderGuestVenueSeats(host,guest){
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id)return;
     if(!state.plan){host.textContent="No venue layout is available yet. Create tables and chairs in Venue & seating first.";return;}
-    const module=await import("./venue-guest-panel.js?v=4");
+    const module=await import("./venue-guest-panel.js?v=5");
     if(!host.isConnected||currentView!=="guests"||selectedId!==guest.id||venueDraftSession!==state)return;
     module.mountGuestSeatPanel(host,{
       plan:state.plan,assignments:state.assignments,guest:{id:guest.id,archived:guest.archived},guests:venueGuests(),
@@ -1601,7 +1601,7 @@ async function renderVenue(){
     '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div>';
   const host=root.querySelector("#venue-designer-host");
   try{
-    const module=await import("./venue-editor.js?v=8");
+    const module=await import("./venue-editor.js?v=9");
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||!canOpenPlannerView("venue"))return;
     host.removeAttribute("aria-busy");
@@ -1609,6 +1609,11 @@ async function renderVenue(){
       initialPlan:state.plan,assignments:state.assignments,guests:venueGuests(),legacyTables:active(db.tables).map(t=>({id:t.id,name:t.name,capacity:t.capacity})),dirty:state.dirty,status:state.status,
       onChange:(plan,assignments)=>updateVenueDraft(state,plan,assignments),
       reload:()=>{if(venueDraftSession!==state||state.pending)return;if(state.dirty&&!confirm("Reload the saved venue draft and discard unsaved changes? Export geometry first; guest seat assignments are not included in exports."))return;venueDraftSession=null;renderVenue();},
+      alternatives:state.cloud?{
+        list:()=>plannerFirestore.listVenueAlternatives(state.actor),
+        load:(id,revision)=>plannerFirestore.loadVenueAlternative(state.actor,id,revision),
+        save:(id,name,plan,assignments,revision)=>plannerFirestore.saveVenueAlternative(state.actor,id,name,plan,assignments,revision)
+      }:null,
       save:state.cloud?(plan,assignments)=>persistVenueDraft(state,plan,assignments):null
     });
   }catch(error){if(host.isConnected){host.removeAttribute("aria-busy");host.textContent="Venue draft could not load. "+(error?.message||"Reopen this section to retry.");}}

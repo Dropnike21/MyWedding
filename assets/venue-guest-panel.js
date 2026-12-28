@@ -2,7 +2,7 @@ import {guestSeatLocations,replaceGuestObjectSeats,validateDraftAssignments,vali
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export function mountGuestSeatPanel(host,options){
  const plan=validatePlan(options.plan),guest=options.guest,guests=options.guests;
- if(!document.querySelector("link[data-venue-editor]")){const link=document.createElement("link");link.rel="stylesheet";link.href=new URL("./venue-editor.css?v=6",import.meta.url).href;link.dataset.venueEditor="true";document.head.append(link);}
+ if(!document.querySelector("link[data-venue-editor]")){const link=document.createElement("link");link.rel="stylesheet";link.href=new URL("./venue-editor.css?v=7",import.meta.url).href;link.dataset.venueEditor="true";document.head.append(link);}
  let assignments=validateDraftAssignments(plan,options.assignments||[]),floorId=plan.floors[0].id,objectId="",saving=false;
  const locations=guestSeatLocations(plan,assignments,guest.id);
  if(locations.length){floorId=locations[0].floorId;objectId=locations[0].objectId;}

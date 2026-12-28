@@ -11,9 +11,9 @@ export function mountVenueEditor(host,options={}){
  let assignments=validateDraftAssignments(plan,options.assignments||[]),partyId="",seatId="",seatingMode=false,guestSearch="";
  const guests=Array.isArray(options.guests)?options.guests:[],legacyTables=Array.isArray(options.legacyTables)?options.legacyTables:[];
  let migrationPreview=null,segmentStart=null,segmentEnd=null,measurement=null,multi=false,groupIds=new Set(),showWarnings=false,warningIds=new Set(),calibrationMeters=0,referenceBusy=false;
- const style=document.createElement("link");style.rel="stylesheet";style.href=new URL("./venue-editor.css?v=6",import.meta.url).href;
+ const style=document.createElement("link");style.rel="stylesheet";style.href=new URL("./venue-editor.css?v=7",import.meta.url).href;
  if(!document.querySelector('link[data-venue-editor]')){style.dataset.venueEditor="true";document.head.append(style);}
- host.innerHTML='<section class="venue-editor"><div class="venue-note"><strong>Working venue draft</strong> · Check the actual venue dimensions. Saving this draft does not alter live guest or table records.</div><div class="venue-toolbar"><label>Floor <select data-floor aria-label="Floor"></select></label><button data-action="add-floor">+ Floor</button><button data-action="undo">Undo</button><button data-action="redo">Redo</button><button data-action="zoom-out" aria-label="Zoom out">−</button><span data-zoom>100%</span><button data-action="zoom-in" aria-label="Zoom in">+</button><button data-action="fit">Fit</button><button data-action="pan" aria-pressed="false">Pan</button><button data-action="multi" aria-pressed="false">Multi-select</button><button data-action="warnings" aria-pressed="false">Check layout</button><button data-action="wall-tool" aria-pressed="false">Draw wall</button><button data-action="measure-tool" aria-pressed="false">Measure</button><button data-action="reference-panel" aria-expanded="false">Blueprint image</button><button data-action="seating" aria-pressed="false">Assign seats</button><button data-action="snap" aria-pressed="true">Grid snap</button><button data-action="save" hidden>Save draft</button><button data-action="reload" hidden>Reload saved draft</button><button data-action="export">Export draft</button><button data-action="import">Import draft</button><input data-import type="file" accept=".json,application/json" hidden></div><div class="venue-workspace"><aside class="venue-library"><h3>Wedding objects</h3><p>Select an item to place it on the plan.</p><div data-library></div><details open><summary>My furniture presets</summary><div data-presets class="venue-object-grid"></div></details></aside><div class="venue-canvas-area"><div class="venue-canvas-heading"><strong data-floor-label></strong><span data-summary></span></div><svg data-canvas tabindex="0" viewBox="0 0 16 11" role="img" aria-label="Editable venue floor plan"></svg><div class="venue-canvas-footer"><span>1 grid square = 1 m · snap 0.1 m</span><span data-tool-hint>Drag to move · Pan mode to navigate</span></div><p data-status role="status" aria-live="polite"></p><p data-save-status role="status" aria-live="polite"></p><div data-layout-warnings hidden></div></div><aside class="venue-properties"><h3>Properties</h3><div data-properties></div></aside></div><section class="venue-reference-panel" data-reference-panel hidden><div class="venue-reference-heading"><div><h3>Blueprint tracing reference</h3><p>Each floor can have a separate PNG or JPEG reference. Trace over it after setting the correct scale.</p></div><button data-action="reference-import">Choose image</button><input type="file" data-reference-file accept="image/png,image/jpeg" hidden></div><div data-reference-controls></div><p data-reference-status role="status" aria-live="polite"></p></section><section class="venue-seating" data-seating-panel hidden><div class="venue-seating-head"><h3>Draft guest seating</h3><p>Choose a guest party, then a table or chair. Official guest records are unchanged.</p><strong data-seating-summary></strong></div><div class="venue-seating-grid"><div><label>Find a guest<input data-guest-search type="search" placeholder="Search guest name"></label><label>Guest party<select data-party></select></label><p data-party-info></p></div><div data-seat-controls></div></div><p class="venue-seat-legend">Green: confirmed · Amber: pending/maybe · Gray-green: free · Red: declined or unavailable</p></section><details class="venue-inventory" data-migration><summary>Review existing table assignments</summary><p>Match legacy table names to venue tables. Review suggested allocations before applying them to this draft. Official guest records are not changed.</p><button data-action="migration-preview">Preview migration</button> <button data-action="migration-apply" disabled>Apply suggested seats</button><div data-migration-results></div></details><details class="venue-inventory"><summary>Furniture inventory</summary><div data-inventory></div></details></section>';
+ host.innerHTML='<section class="venue-editor"><div class="venue-note"><strong>Working venue draft</strong> · Check the actual venue dimensions. Saving this draft does not alter live guest or table records.</div><div class="venue-toolbar"><label>Floor <select data-floor aria-label="Floor"></select></label><button data-action="add-floor">+ Floor</button><button data-action="undo">Undo</button><button data-action="redo">Redo</button><button data-action="zoom-out" aria-label="Zoom out">−</button><span data-zoom>100%</span><button data-action="zoom-in" aria-label="Zoom in">+</button><button data-action="fit">Fit</button><button data-action="pan" aria-pressed="false">Pan</button><button data-action="multi" aria-pressed="false">Multi-select</button><button data-action="warnings" aria-pressed="false">Check layout</button><button data-action="wall-tool" aria-pressed="false">Draw wall</button><button data-action="measure-tool" aria-pressed="false">Measure</button><button data-action="reference-panel" aria-expanded="false">Blueprint image</button><button data-action="alternatives-panel" aria-expanded="false">Layout alternatives</button><button data-action="seating" aria-pressed="false">Assign seats</button><button data-action="snap" aria-pressed="true">Grid snap</button><button data-action="save" hidden>Save draft</button><button data-action="reload" hidden>Reload saved draft</button><button data-action="export">Export draft</button><button data-action="import">Import draft</button><input data-import type="file" accept=".json,application/json" hidden></div><div class="venue-workspace"><aside class="venue-library"><h3>Wedding objects</h3><p>Select an item to place it on the plan.</p><div data-library></div><details open><summary>My furniture presets</summary><div data-presets class="venue-object-grid"></div></details></aside><div class="venue-canvas-area"><div class="venue-canvas-heading"><strong data-floor-label></strong><span data-summary></span></div><svg data-canvas tabindex="0" viewBox="0 0 16 11" role="img" aria-label="Editable venue floor plan"></svg><div class="venue-canvas-footer"><span>1 grid square = 1 m · snap 0.1 m</span><span data-tool-hint>Drag to move · Pan mode to navigate</span></div><p data-status role="status" aria-live="polite"></p><p data-save-status role="status" aria-live="polite"></p><div data-layout-warnings hidden></div></div><aside class="venue-properties"><h3>Properties</h3><div data-properties></div></aside></div><section class="venue-reference-panel venue-alternatives" data-alternatives-panel hidden><h3>Named layout alternatives</h3><p>Save copies of your working layout, including private seat assignments. Restoring a copy changes the working draft only. It does not publish official seating.</p><div class="venue-alternative-fields"><label>Layout slot<select data-alternative-slot aria-label="Layout slot"></select></label><label>Layout name<input data-alternative-name maxlength="80" placeholder="e.g. Reception — round tables"></label></div><div class="venue-reference-actions"><button data-action="alternative-refresh">Refresh list</button><button data-action="alternative-save">Save working as alternative</button><button data-action="alternative-restore">Restore to working draft</button></div><p data-alternative-status role="status" aria-live="polite"></p></section><section class="venue-reference-panel" data-reference-panel hidden><div class="venue-reference-heading"><div><h3>Blueprint tracing reference</h3><p>Each floor can have a separate PNG or JPEG reference. Trace over it after setting the correct scale.</p></div><button data-action="reference-import">Choose image</button><input type="file" data-reference-file accept="image/png,image/jpeg" hidden></div><div data-reference-controls></div><p data-reference-status role="status" aria-live="polite"></p></section><section class="venue-seating" data-seating-panel hidden><div class="venue-seating-head"><h3>Draft guest seating</h3><p>Choose a guest party, then a table or chair. Official guest records are unchanged.</p><strong data-seating-summary></strong></div><div class="venue-seating-grid"><div><label>Find a guest<input data-guest-search type="search" placeholder="Search guest name"></label><label>Guest party<select data-party></select></label><p data-party-info></p></div><div data-seat-controls></div></div><p class="venue-seat-legend">Green: confirmed · Amber: pending/maybe · Gray-green: free · Red: declined or unavailable</p></section><details class="venue-inventory" data-migration><summary>Review existing table assignments</summary><p>Match legacy table names to venue tables. Review suggested allocations before applying them to this draft. Official guest records are not changed.</p><button data-action="migration-preview">Preview migration</button> <button data-action="migration-apply" disabled>Apply suggested seats</button><div data-migration-results></div></details><details class="venue-inventory"><summary>Furniture inventory</summary><div data-inventory></div></details></section>';
  const root=host.querySelector(".venue-editor"),q=s=>root.querySelector(s),canvas=q("[data-canvas]"),props=q("[data-properties]"),status=q("[data-status]");
  const floor=()=>plan.floors.find(f=>f.id===floorId)||plan.floors[0];
  const selected=()=>floor().objects.find(o=>o.id===selectedId);
@@ -21,11 +21,71 @@ export function mountVenueEditor(host,options={}){
  function message(text){status.textContent=text;}
  const saveButton=q('[data-action="save"]'),saveStatus=q("[data-save-status]");
  let dirty=Boolean(options.dirty),saving=false,editRevision=0;
+ let alternativeRows=[],alternativeReady=false,alternativeBusy=false;
+ const alternativeSlots=Array.from({length:6},(_,i)=>"layout-"+(i+1));
+ const alternativeApi=options.alternatives;
  function paintSave(){
   saveButton.hidden=typeof options.save!=="function";saveButton.disabled=saving||!dirty;
   const reloadButton=q('[data-action="reload"]');reloadButton.hidden=typeof options.reload!=="function";reloadButton.disabled=saving;
   saveButton.textContent=saving?"Saving…":"Save draft";
   saveStatus.textContent=saving?"Saving private draft…":dirty?(typeof options.save==="function"?"Unsaved draft changes. Save or export before closing.":"Unsaved draft changes. Cloud saving unavailable; export before closing."):options.status||"Draft geometry only.";
+ }
+ function paintAlternatives(resetName=false){
+  const picker=q("[data-alternative-slot]"),selected=picker.value||alternativeSlots[0];
+  picker.replaceChildren(...alternativeSlots.map((id,i)=>{const opt=document.createElement("option");opt.value=id;const row=alternativeRows.find(r=>r.id===id);opt.textContent=(i+1)+". "+(row?row.name:"Empty slot");return opt;}));
+  picker.value=selected;
+  const row=alternativeRows.find(r=>r.id===selected);
+  if(resetName)q("[data-alternative-name]").value=row?.name||"";
+  picker.disabled=alternativeBusy||!alternativeReady;
+  q("[data-alternative-name]").disabled=alternativeBusy||!alternativeReady;
+  q('[data-action="alternative-refresh"]').disabled=alternativeBusy||!alternativeApi;
+  q('[data-action="alternative-save"]').disabled=alternativeBusy||!alternativeReady||!alternativeApi;
+  q('[data-action="alternative-restore"]').disabled=alternativeBusy||!alternativeReady||!row||!alternativeApi;
+ }
+ function alternativeMessage(text){q("[data-alternative-status]").textContent=text;}
+ async function refreshAlternatives(){
+  if(alternativeBusy)return;
+  if(!alternativeApi){alternativeMessage("Cloud alternatives require an authorized connected organizer. Save or export the working draft instead.");paintAlternatives(true);return;}
+  alternativeBusy=true;paintAlternatives();alternativeMessage("Loading saved alternatives…");
+  try{
+   const rows=await alternativeApi.list();
+   if(!root.isConnected)return;
+   alternativeRows=rows.filter(r=>alternativeSlots.includes(r.id)&&typeof r.name==="string"&&Number.isSafeInteger(r.revision)&&r.revision>0);
+   alternativeReady=true;alternativeMessage("Choose a slot to save or restore. Each slot is independent.");
+  }catch(error){alternativeReady=false;alternativeMessage(error.message||"Could not load alternatives.");}
+  finally{alternativeBusy=false;if(root.isConnected)paintAlternatives(true);}
+ }
+ async function saveAlternative(){
+  if(alternativeBusy||!alternativeReady||!alternativeApi||saving||drag||referenceBusy)return;
+  const id=q("[data-alternative-slot]").value,row=alternativeRows.find(r=>r.id===id),name=q("[data-alternative-name]").value.trim();
+  if(!alternativeSlots.includes(id)||!name||name.length>80){alternativeMessage("Enter a layout name up to 80 characters.");return;}
+  if(row&&!confirm("Replace the saved alternative “"+row.name+"”? The working draft will not change."))return;
+  alternativeBusy=true;paintAlternatives();alternativeMessage("Saving alternative…");
+  try{
+   const copy=validatePlan(plan),seats=validateDraftAssignments(copy,assignments);
+   const revision=await alternativeApi.save(id,name,copy,seats,row?.revision||0);
+   if(!root.isConnected)return;
+   alternativeRows=alternativeRows.filter(r=>r.id!==id).concat({id,name,revision});
+   alternativeMessage("Alternative saved. The working draft and official seating are unchanged.");
+  }catch(error){alternativeReady=false;alternativeMessage((error.message||"Save failed.")+" Refresh the list before retrying.");}
+  finally{alternativeBusy=false;if(root.isConnected)paintAlternatives(true);}
+ }
+ async function restoreAlternative(){
+  if(alternativeBusy||!alternativeReady||!alternativeApi||saving||drag||referenceBusy)return;
+  const id=q("[data-alternative-slot]").value,row=alternativeRows.find(r=>r.id===id);
+  if(!row)return;
+  if(!confirm("Restore “"+row.name+"” into the working draft? This replaces the current geometry and draft seat assignments. Save the current arrangement as an alternative first if you need it later. Undo can restore it in this editing session."))return;
+  const version=editRevision;alternativeBusy=true;paintAlternatives();alternativeMessage("Loading alternative…");
+  try{
+   const saved=await alternativeApi.load(id,row.revision);
+   if(!root.isConnected)return;
+   if(version!==editRevision||saving||drag||referenceBusy)throw Error("The working draft changed during loading. Restore again when finished editing.");
+   const next=validatePlan(saved.plan),seats=validateDraftAssignments(next,saved.assignments);
+   setTool("select");
+   action(()=>{plan=next;assignments=seats;floorId=next.floors[0].id;selectedId="";seatId="";groupIds.clear();zoom=1;pan={x:0,y:0};});
+   if(plan===next)alternativeMessage("Alternative restored as unsaved working draft. Review, then Save draft. Official seating has not changed.");
+  }catch(error){alternativeMessage(error.message||"Restore failed.");}
+  finally{alternativeBusy=false;if(root.isConnected)paintAlternatives();}
  }
  function changed(){
   options.onChange?.(clone(plan),clone(assignments));dirty=true;editRevision++;migrationPreview=null;q('[data-action="migration-apply"]').disabled=true;q("[data-migration-results]").textContent="";paintSave();
@@ -151,6 +211,10 @@ export function mountVenueEditor(host,options={}){
   if(b.dataset.add){multi=false;groupIds.clear();q('[data-action="multi"]').setAttribute("aria-pressed","false");setTool("select");action(()=>{const f=floor(),o=createObject(b.dataset.add,f.width/2,f.height/2);if(f.objects.length>=500)throw Error("Floor object limit reached.");if(isTable(o.type))o.label="T"+String(plan.floors.flatMap(x=>x.objects).filter(x=>isTable(x.type)).length+1).padStart(2,"0");f.objects.push(o);selectedId=o.id;});return;}
   if(b.dataset.selectSeat){seatId=b.dataset.selectSeat;draw();renderSeating();return;}
   const a=b.dataset.action;if(!a)return;
+  if(a==="alternatives-panel"){const panel=q("[data-alternatives-panel]");panel.hidden=!panel.hidden;b.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden){panel.scrollIntoView({block:"nearest"});if(!alternativeReady)void refreshAlternatives();}return;}
+  if(a==="alternative-refresh"){void refreshAlternatives();return;}
+  if(a==="alternative-save"){void saveAlternative();return;}
+  if(a==="alternative-restore"){void restoreAlternative();return;}
   if(a==="reference-panel"){const panel=q("[data-reference-panel]");panel.hidden=!panel.hidden;b.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)panel.scrollIntoView({block:"nearest"});return;}
   if(a==="reference-import"){if(!referenceBusy&&!drag)q("[data-reference-file]").click();return;}
   if(a==="reference-remove"&&floor().reference){if(confirm("Remove this floor’s tracing image? Walls, furniture and seats will stay unchanged.")){setTool("select");action(()=>{delete floor().reference;});}return;}
@@ -185,6 +249,7 @@ export function mountVenueEditor(host,options={}){
   if(a==="export"){const url=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="wedding-venue-draft.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);message("Geometry exported. Private guest assignments are excluded; use cloud Save draft to retain them.");}
   if(a==="import")q("[data-import]").click();
  });
+ q("[data-alternative-slot]").addEventListener("change",()=>paintAlternatives(true));
  q("[data-reference-file]").addEventListener("change",async e=>{
   const file=e.target.files[0];e.target.value="";if(!file||referenceBusy||saving)return;
   const target=floorId,revision=editRevision;referenceBusy=true;renderReference();referenceMessage("Preparing compressed tracing image…");
@@ -225,5 +290,5 @@ export function mountVenueEditor(host,options={}){
  function endDrag(cancel=false){if(!drag)return;const d=drag;drag=null;if(["move","resize","rotate"].includes(d.kind)){if(cancel){restore(d.before);return;}const o=selected(),original=d.before.plan.floors.find(f=>f.id===floorId)?.objects.find(item=>item.id===o?.id);if(o&&original&&(o.x!==original.x||o.y!==original.y||o.w!==original.w||o.h!==original.h||o.angle!==original.angle)){past.push(d.before);if(past.length>50)past.shift();future=[];changed();}render();}}
  canvas.addEventListener("pointerup",()=>endDrag());canvas.addEventListener("pointercancel",()=>endDrag(true));
  canvas.addEventListener("keydown",e=>{if(e.key==="Escape"){if(drag)endDrag(true);multi=false;groupIds.clear();q('[data-action="multi"]').setAttribute("aria-pressed","false");setTool("select");render();return;}const target=e.target.closest("[data-object]");if(target&&(e.key==="Enter"||e.key===" ")){e.preventDefault();if(multi){const id=target.dataset.object;if(groupIds.has(id))groupIds.delete(id);else groupIds.add(id);selectedId=[...groupIds].at(-1)||"";}else selectedId=target.dataset.object;seatId="";render();if(seatingMode)q("[data-party]")?.focus();else props.querySelector("input")?.focus();}});
- render();paintSave();return {getPlan:()=>clone(plan),getAssignments:()=>clone(assignments)};
+ render();paintSave();paintAlternatives(true);return {getPlan:()=>clone(plan),getAssignments:()=>clone(assignments)};
 }
