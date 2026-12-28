@@ -215,6 +215,31 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Named snapshots are separate from the working draft and official seating.
+      match /venueAlternatives/{layoutId} {
+        function validAlternative() {
+          return layoutId.matches("layout-[1-6]")
+            && request.resource.data.keys().hasOnly(["name","revision","geometry","assignments","updatedBy","updatedAt"])
+            && request.resource.data.keys().hasAll(["name","revision","geometry","assignments","updatedBy","updatedAt"])
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 80
+            && request.resource.data.revision is int
+            && request.resource.data.revision > 0
+            && request.resource.data.geometry is string
+            && request.resource.data.geometry.size() > 0
+            && request.resource.data.geometry.size() <= 350000
+            && request.resource.data.assignments is string
+            && request.resource.data.assignments.size() <= 100000
+            && request.resource.data.updatedBy == request.auth.uid
+            && request.resource.data.updatedAt == request.time;
+        }
+        allow read: if canOperate();
+        allow create: if canOperate() && validAlternative() && request.resource.data.revision == 1;
+        allow update: if canOperate() && validAlternative() && request.resource.data.revision == resource.data.revision + 1;
+        allow delete: if false;
+      }
+
       match /tables/{recordId} {
         allow read: if canReadPlanning();
         allow create, update: if canOperate();

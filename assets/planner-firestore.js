@@ -4,7 +4,7 @@ import {
   GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, getDocFromServer, getDocs, collection, setDoc, writeBatch, runTransaction,
+  getFirestore, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, collection, setDoc, writeBatch, runTransaction,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 
@@ -352,6 +352,47 @@ export class PlannerFirestoreStore {
       if(revision!==expectedRevision)throw Error("Another organizer saved a newer draft. Export your changes before reloading.");
       this.venueDraftRef(actorUid);
       transaction.set(ref,{revision:revision+1,geometry,assignments:seating,updatedBy:actorUid,updatedAt:serverTimestamp()});
+      return revision+1;
+    });
+  }
+
+  venueAlternativeRef(actorUid,id){
+    this.venueDraftRef(actorUid);
+    if(!/^layout-[1-6]$/.test(id))throw Error("Invalid layout slot.");
+    return doc(this.db,"weddings",WEDDING_ID,"venueAlternatives",id);
+  }
+
+  async listVenueAlternatives(actorUid){
+    this.venueDraftRef(actorUid);
+    const snap=await getDocsFromServer(collection(this.db,"weddings",WEDDING_ID,"venueAlternatives"));
+    this.venueDraftRef(actorUid);
+    return snap.docs.filter(d=>/^layout-[1-6]$/.test(d.id)).map(d=>{
+      const v=d.data();
+      if(!Number.isSafeInteger(v.revision)||v.revision<1||typeof v.name!=="string")throw Error("Invalid saved alternative.");
+      return {id:d.id,name:v.name,revision:v.revision};
+    });
+  }
+
+  async loadVenueAlternative(actorUid,id,expectedRevision){
+    const ref=this.venueAlternativeRef(actorUid,id),snap=await getDocFromServer(ref);
+    this.venueAlternativeRef(actorUid,id);
+    if(!snap.exists()||snap.data().revision!==expectedRevision)throw Error("This alternative changed. Refresh the layout list.");
+    const v=snap.data();
+    return {name:v.name,plan:JSON.parse(v.geometry),assignments:JSON.parse(v.assignments)};
+  }
+
+  async saveVenueAlternative(actorUid,id,name,plan,assignments,expectedRevision){
+    const ref=this.venueAlternativeRef(actorUid,id),geometry=JSON.stringify(plan),seating=JSON.stringify(assignments);
+    name=String(name||"").trim();
+    if(!name||name.length>80)throw Error("Enter a layout name up to 80 characters.");
+    if(new TextEncoder().encode(geometry).length>350000||new TextEncoder().encode(seating).length>100000)throw Error("Alternative exceeds the cloud draft size limit.");
+    if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid alternative revision.");
+    return runTransaction(this.db,async transaction=>{
+      this.venueAlternativeRef(actorUid,id);
+      const snap=await transaction.get(ref),revision=snap.exists()?snap.data().revision:0;
+      if(revision!==expectedRevision)throw Error("Another organizer changed this alternative. Refresh before replacing it.");
+      this.venueAlternativeRef(actorUid,id);
+      transaction.set(ref,{name,revision:revision+1,geometry,assignments:seating,updatedBy:actorUid,updatedAt:serverTimestamp()});
       return revision+1;
     });
   }

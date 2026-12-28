@@ -56,4 +56,23 @@ try{
   await assertSucceeds(setDoc(draft(coordinator),payload("coordinator",2)));
   await assertFails(getDoc(draft(finance)));await assertFails(getDoc(draft(guest)));
  });
+ await test("named layout snapshots are private, bounded and independently revisioned",async()=>{
+  const ref=(db,id="layout-1")=>doc(db,"weddings","main","venueAlternatives",id);
+  const payload=(uid,revision,name="Reception A")=>({name,revision,geometry:'{"version":1}',assignments:"[]",updatedBy:uid,updatedAt:serverTimestamp()});
+  for(const [db,uid] of [[guest,"guest"],[visitor,"visitor"],[finance,"finance"]]){
+    await assertFails(getDoc(ref(db)));await assertFails(getDocs(collection(db,"weddings","main","venueAlternatives")));await assertFails(setDoc(ref(db),payload(uid,1)));
+  }
+  await assertFails(setDoc(ref(owner,"layout-7"),payload("owner",1)));
+  await assertFails(setDoc(ref(owner),payload("owner",2)));
+  await assertFails(setDoc(ref(owner),payload("owner",1,"")));
+  await assertSucceeds(setDoc(ref(owner),payload("owner",1)));
+  await assertSucceeds(setDoc(ref(coordinator,"layout-2"),payload("coordinator",1,"Ceremony")));
+  await assertSucceeds(getDocs(collection(owner,"weddings","main","venueAlternatives")));
+  await assertFails(setDoc(ref(coordinator),payload("coordinator",1)));
+  await assertFails(setDoc(ref(coordinator),{...payload("coordinator",2),assignments:"x".repeat(100001)}));
+  await assertFails(setDoc(ref(coordinator),{...payload("coordinator",2),official:true}));
+  await assertSucceeds(setDoc(ref(coordinator),payload("coordinator",2,"Reception B")));
+  assert.equal((await getDoc(ref(owner,"layout-2"))).data().revision,1);
+  assert.equal((await getDoc(doc(owner,"weddings","main","venueDrafts","working"))).data().revision,2);
+ });
 }finally{await env.cleanup();}
