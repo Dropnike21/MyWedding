@@ -1,7 +1,7 @@
 import { guestAccessConfig } from "./guest-config.js?v=20261119-guestdetails1";
 import { getGuestClient, callGuestFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 import { start as startPublicWedding } from "./public-wedding.js?v=20261225-visual1";
-import {startMedia} from "./wedding-media.js?v=20261227-media1";
+import {startMedia} from "./wedding-media.js?v=20261229-storybook1";
 
 const CODE_PATTERN=/^[A-HJ-NP-Z2-9]{8}$/;
 const normalize=value=>String(value||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,8);
@@ -35,7 +35,9 @@ const bookNav=document.getElementById("booklet-navigation");
 const contents=document.getElementById("booklet-contents");
 const wide=matchMedia("(min-width: 900px)");
 const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)");
-let pageIndex=0,visiblePages=[0],bookReady=false,turningLeaf=null;
+let pageIndex=0,visiblePages=[0],bookReady=false,turningLeaf=null,readingMode=false;
+const readingButton=document.getElementById("booklet-reading-mode");
+let photoDialog=null;
 const prevButtons=[document.getElementById("booklet-prev"),document.getElementById("booklet-side-prev")];
 const nextButtons=[document.getElementById("booklet-next"),document.getElementById("booklet-side-next")];
 // The fixed viewport never hides longer guest instructions. Indicate
@@ -76,6 +78,7 @@ for(const page of pages){
 window.addEventListener("resize",scheduleOverflowCheck,{passive:true});
 document.fonts?.ready.then(scheduleOverflowCheck);
 function spreadFor(index){
+  if(readingMode)return pages.map((_,i)=>i);
   if(!wide.matches||index===0||index===pages.length-1)return [index];
   const first=index%2===1?index:index-1;
   return [first,first+1];
@@ -87,7 +90,7 @@ function discardTurn(){
     turningLeaf=null;
   }
 }
-function turnLeaf(direction){
+function turnLeaf(direction,incoming){
   discardTurn();
   if(reduceMotion.matches||typeof stage.animate!=="function")return;
   // One temporary two-sided paper leaf, never an interactive copy of RSVP.
@@ -99,15 +102,18 @@ function turnLeaf(direction){
   const leaf=document.createElement("div");
   leaf.className="booklet-turn-leaf";
   leaf.setAttribute("aria-hidden","true");leaf.inert=true;
-  const front=old.cloneNode(true);
+  const cleanClone=page=>{
+  const front=page.cloneNode(true);front.hidden=false;front.inert=true;
   for(const el of [front,...front.querySelectorAll("*")]){
     for(const attr of ["id","data-book-page","data-media-slot","data-media-caption","data-book-src","data-guide-section","name","href","for","aria-labelledby","aria-describedby"])el.removeAttribute(attr);
     if(el.matches("input,select,textarea,button,a,summary")){el.setAttribute("tabindex","-1");if("disabled" in el)el.disabled=true;}
   }
+  return front;
+  };
+  const front=cleanClone(old);
   front.classList.add("booklet-turn-front");
-  const back=document.createElement("div");
-  back.className="booklet-turn-back";
-  back.textContent="A & J";
+  const back=cleanClone(pages[incoming]||old);
+  back.classList.add("booklet-turn-back","storybook-real-back");
   leaf.append(front,back);
   Object.assign(leaf.style,{left:(rect.left-parent.left)+"px",top:(rect.top-parent.top)+"px",width:rect.width+"px",height:rect.height+"px",transformOrigin:direction>0?"left center":"right center"});
   stage.append(leaf);turningLeaf=leaf;
@@ -129,7 +135,7 @@ function showBookPage(index,{focus=true,animate=true}={}){
   index=Math.max(0,Math.min(pages.length-1,index));
   const shown=spreadFor(index);
   const changed=shown.join(",")!==visiblePages.join(",");
-  if(changed&&animate)turnLeaf(index>pageIndex?1:-1);
+  if(changed&&animate&&!readingMode)turnLeaf(index>pageIndex?1:-1,index>pageIndex?shown[0]:shown.at(-1));
   else if(!animate)discardTurn();
   pageIndex=index;visiblePages=shown;
   pages.forEach((page,i)=>{
@@ -153,10 +159,11 @@ function showBookPage(index,{focus=true,animate=true}={}){
   const label=shown.length===2?(shown[0]+1)+"–"+(shown[1]+1):String(shown[0]+1);
   document.getElementById("booklet-page-number").textContent=label+" / "+pages.length;
   document.getElementById("booklet-page-caption").textContent=shown.map(i=>pages[i].getAttribute("aria-label").split(": ").at(-1)).join(" · ");
-  if(focus){pages[index].focus({preventScroll:true});}
+  if(focus){pages[index].focus({preventScroll:true});if(readingMode)pages[index].scrollIntoView({block:"start",behavior:"instant"});}
   scheduleOverflowCheck();
 }
 function stepBook(direction){
+  if(readingMode||!bookReady)return;
   showBookPage(direction>0?visiblePages.at(-1)+1:visiblePages[0]-1);
 }
 prevButtons.forEach(btn=>btn?.addEventListener("click",()=>stepBook(-1)));
@@ -169,11 +176,24 @@ document.addEventListener("click",event=>{
   if(index<0)return;
   contents.open=false;showBookPage(index);
 });
+readingButton?.addEventListener("click",()=>{
+  if(!bookReady)return;
+  readingMode=!readingMode;
+  document.body.classList.toggle("storybook-reading",readingMode);
+  readingButton.setAttribute("aria-pressed",String(readingMode));
+  readingButton.textContent=readingMode?"Return to flipbook":"Switch to reading view";
+  contents.open=false;
+  bookNav.hidden=readingMode;
+  document.getElementById("booklet-side-prev").hidden=readingMode;
+  document.getElementById("booklet-side-next").hidden=readingMode;
+  showBookPage(pageIndex,{focus:true,animate:false});
+  if(!readingMode)window.scrollTo(0,0);
+});
 wide.addEventListener("change",()=>showBookPage(pageIndex,{focus:false,animate:false}));
 reduceMotion.addEventListener("change",()=>{if(reduceMotion.matches)discardTurn();});
 window.addEventListener("pagehide",discardTurn);
 document.addEventListener("keydown",event=>{
-  if(!bookReady||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.target.closest("input,select,textarea,button,a,summary,[contenteditable]"))return;
+  if(!bookReady||readingMode||photoDialog?.open||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.target.closest("input,select,textarea,button,a,summary,[contenteditable]"))return;
   if(event.key==="ArrowRight"||event.key==="ArrowLeft"){event.preventDefault();stepBook(event.key==="ArrowRight"?1:-1);}
 });
 let touchStart=null;
@@ -187,8 +207,57 @@ stage.addEventListener("touchend",event=>{
   if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.7)stepBook(dx<0?1:-1);
 },{passive:true});
 stage.addEventListener("touchcancel",()=>{touchStart=null;},{passive:true});
+// Mouse/pen corner drag complements the existing touch swipe and buttons.
+let cornerDrag=null;
+stage.addEventListener("pointerdown",event=>{
+  if(!bookReady||readingMode||event.pointerType==="touch"||event.button!==0||event.target.closest("button,a,input,select,textarea,summary,img"))return;
+  const page=event.target.closest("[data-book-page]");if(!page)return;
+  const r=page.getBoundingClientRect(),x=event.clientX-r.left,y=event.clientY-r.top;
+  if(y<r.height-64)return;
+  const direction=x<48?-1:x>r.width-48?1:0;
+  if(!direction||(direction<0?prevButtons[0].disabled:nextButtons[0].disabled))return;
+  cornerDrag={id:event.pointerId,x:event.clientX,direction};
+  stage.setPointerCapture?.(event.pointerId);event.preventDefault();
+});
+stage.addEventListener("pointerup",event=>{
+  if(!cornerDrag||cornerDrag.id!==event.pointerId)return;
+  const drag=cornerDrag;cornerDrag=null;
+  if((drag.x-event.clientX)*drag.direction>45)stepBook(drag.direction);
+});
+stage.addEventListener("pointercancel",()=>{cornerDrag=null;});
+// A single native dialog, never an external share URL or a second RSVP form.
+function openPhoto(img){
+  if(!bookReady||!img.currentSrc||!img.naturalWidth)return;
+  const source=img.currentSrc;
+  if(!photoDialog){
+    photoDialog=document.createElement("dialog");photoDialog.className="storybook-photo-dialog";
+    photoDialog.setAttribute("aria-label","Enlarged invitation photograph");
+    const bar=document.createElement("div");bar.className="storybook-photo-toolbar";
+    const close=document.createElement("button");close.type="button";close.textContent="Close";
+    const download=document.createElement("a");download.textContent="Save image";download.download="wedding-photo.jpg";
+    const label=document.createElement("label");label.textContent="Zoom ";
+    const zoom=document.createElement("input");zoom.type="range";zoom.min="1";zoom.max="3";zoom.step=".25";zoom.value="1";label.append(zoom);
+    const viewport=document.createElement("div");viewport.className="storybook-photo-viewport";
+    const enlarged=document.createElement("img");viewport.append(enlarged);bar.append(close,label,download);photoDialog.append(bar,viewport);document.body.append(photoDialog);
+    close.addEventListener("click",()=>photoDialog.close());
+    zoom.addEventListener("input",()=>{enlarged.style.width=Number(zoom.value)*100+"%";});
+    photoDialog.addEventListener("close",()=>{enlarged.removeAttribute("src");download.removeAttribute("href");});
+  }
+  const enlarged=photoDialog.querySelector("img"),download=photoDialog.querySelector("a"),zoom=photoDialog.querySelector("input");
+  enlarged.src=source;enlarged.alt=img.alt;enlarged.style.width="100%";zoom.value="1";
+  download.href=source;download.download=img.dataset.mediaSlot?.startsWith("attire")?"wedding-attire-"+img.dataset.mediaSlot+".jpg":"wedding-photo."+ (source.includes(".webp")?"webp":"jpg");
+  photoDialog.showModal();
+}
+function enablePhotoButtons(){
+  for(const img of document.querySelectorAll(".booklet-page img[data-media-slot]")){
+    if(img.dataset.storybookZoom)return;
+    img.dataset.storybookZoom="true";img.tabIndex=0;img.setAttribute("role","button");img.setAttribute("aria-label",(img.alt||"Wedding photograph")+". View larger");
+    img.addEventListener("click",()=>openPhoto(img));
+    img.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openPhoto(img);}});
+  }
+}
 function enableBooklet(){
-  bookReady=true;guideNav.hidden=false;contents.hidden=false;bookNav.hidden=false;
+  bookReady=true;enablePhotoButtons();guideNav.hidden=false;contents.hidden=false;bookNav.hidden=false;
   document.getElementById("booklet-open").hidden=false;
   document.getElementById("booklet-side-prev").hidden=false;
   document.getElementById("booklet-side-next").hidden=false;

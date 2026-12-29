@@ -3,8 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const html=read("guest-details.html"),js=read("assets/guest-details.js"),app=read("assets/app.js"),planner=read("assets/planner.js");
-test("fixed booklet has eight pages, real RSVP, and controls outside the pages",()=>{
- assert.equal((html.match(/ data-book-page /g)||[]).length,8);
+test("fixed booklet has ten pages, real RSVP, and controls outside the pages",()=>{
+ assert.equal((html.match(/ data-book-page /g)||[]).length,10);
  assert.match(html,/id="guest-details-rsvp-form"/);
  assert.match(html,/id="booklet-prev"/);assert.match(html,/id="booklet-side-next"/);
  assert.match(html,/id="booklet-page-number"/);
@@ -33,7 +33,7 @@ test("refined leaf animation has two inert faces and no duplicate media bindings
 
 test("viewport fitting preserves readable scrollable content and compact controls",()=>{
  const css=read("assets/guest-details.css");
- assert.equal((html.match(/class="booklet-page-content"/g)||[]).length,8);
+ assert.equal((html.match(/class="booklet-page-content"/g)||[]).length,10);
  assert.match(css,/height:100dvh;margin:0 auto/);
  assert.match(css,/\.booklet-page-content\{[\s\S]*?overflow:auto;overscroll-behavior:contain/);
  assert.match(css,/top:50%;transform:translateY\(-50%\)/);
@@ -43,7 +43,7 @@ test("viewport fitting preserves readable scrollable content and compact control
 });
 
 test("overflow cues are local to each visible page and do not change page height",()=>{
- assert.equal((html.match(/class="booklet-scroll-hint"/g)||[]).length,8);
+ assert.equal((html.match(/class="booklet-scroll-hint"/g)||[]).length,10);
  assert.match(js,/content\.scrollHeight-content\.clientHeight-content\.scrollTop>3/);
  assert.match(js,/hint\.hidden=!overflow\|\|!remaining/);
  assert.match(js,/new MutationObserver\(scheduleOverflowCheck\)/);
@@ -63,4 +63,15 @@ test("return navigation is tab scoped and camera exits protect outstanding photo
  assert.match(controls,/if\(!camera\.capturing\)return/);
  assert.match(read("index.html"),/id="camera-invitation-return"/);
  assert.match(html,/id="booklet-code-entry"/);
+});
+
+test("storybook has public photo memories and accessible alternate viewing",()=>{
+ assert.match(html,/id="book-story"/);assert.match(html,/id="book-gallery"/);
+ assert.match(html,/id="booklet-reading-mode"/);
+ assert.match(js,/if\(!bookReady\|\|!img.currentSrc/);
+ assert.match(js,/photoDialog.showModal\(\)/);
+ assert.match(js,/readingMode=!readingMode/);
+ assert.match(js,/cornerDrag/);
+ assert.match(read("assets/guest-details.css"),/\.storybook-reading/);
+ assert.match(read("assets/wedding-media.js"),/label.textContent=paletteNames\[color\]\|\|color/);
 });

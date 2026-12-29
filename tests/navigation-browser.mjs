@@ -165,14 +165,14 @@ try{
   }
   await verifyBookFrame();
   assert.ok(await page.locator("#book-cover").isVisible());
-  assert.equal(await page.locator("#booklet-page-number").textContent(),"1 / 8");
+  assert.equal(await page.locator("#booklet-page-number").textContent(),"1 / 10");
   assert.ok(await page.locator("#booklet-prev").isDisabled());
   assert.equal(await page.locator("#guest-details-rsvp-form").isVisible(),false);
   assert.equal(await page.locator("#book-welcome img").getAttribute("src"),null);
   if(process.env.BOOKLET_SCREENSHOTS&&[390,1440].includes(width))await page.screenshot({path:resolve(process.env.BOOKLET_SCREENSHOTS,`${width}x${height}-cover.png`),fullPage:true,animations:"disabled"});
   await page.locator("#booklet-open").click();
   assert.ok(await page.locator("#book-welcome").isVisible());
-  assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"2–3 / 8":"2 / 8");
+  assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"2–3 / 10":"2 / 10");
   assert.equal(await page.locator("#guest-details-party").textContent(),"For Sample Guest");
   assert.equal(await page.locator("#booklet-reserved-seats").textContent(),"3 seats");
   assert.ok(await page.locator("#book-welcome img").getAttribute("src"));
@@ -181,9 +181,25 @@ try{
   await page.locator("#book-welcome img").evaluate(img=>img.decode());
   if(process.env.BOOKLET_SCREENSHOTS&&[390,1440].includes(width))await page.screenshot({path:resolve(process.env.BOOKLET_SCREENSHOTS,`${width}x${height}-welcome.png`),fullPage:true,animations:"disabled"});
   await page.locator("#booklet-next").click();
-  assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"4–5 / 8":"3 / 8");
+  assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"4–5 / 10":"3 / 10");
   await page.locator("#booklet-prev").click();
-  assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"2–3 / 8":"2 / 8");
+  assert.equal(await page.locator("#booklet-page-number").textContent(),width>=900?"2–3 / 10":"2 / 10");
+  if(width===390){
+    await page.locator("#booklet-contents summary").click();
+    await page.locator('#guest-guide-nav [data-guide-section="book-gallery"]').click();
+    assert.ok(await page.locator("#book-gallery").isVisible());
+    const img=page.locator("#book-gallery img").first();
+    await img.evaluate(el=>el.decode());
+    await img.click();
+    assert.ok(await page.locator("dialog.storybook-photo-dialog").isVisible());
+    await page.locator("dialog.storybook-photo-dialog button").click();
+    await page.locator("#booklet-contents summary").click();
+    await page.locator("#booklet-reading-mode").click();
+    assert.ok(await page.locator("#guest-rsvp-section").isVisible());
+    await page.locator("#booklet-contents summary").click();
+    await page.locator("#booklet-reading-mode").click();
+    await verifyBookFrame();
+  }
   await page.locator("#booklet-contents summary").click();
   await page.locator('#guest-guide-nav [data-guide-section="guest-rsvp-section"]').click();
   assert.ok(await page.locator("#guest-details-rsvp-form").isVisible());
@@ -214,7 +230,7 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Guest guide overflow at "+width);
   await page.locator("#booklet-contents summary").click();
   await page.locator('#guest-guide-nav [data-guide-section="book-closing"]').click();
-  assert.equal(await page.locator("#booklet-page-number").textContent(),"8 / 8");
+  assert.equal(await page.locator("#booklet-page-number").textContent(),"10 / 10");
   assert.ok(await page.locator("#booklet-next").isDisabled());
   assert.equal(await page.locator("#guest-details-camera-link").getAttribute("href"),"./index.html?camera=1#camera/ABCDEFGH");
   assert.ok(await page.getByRole("link",{name:"Visit wedding website"}).isVisible());
