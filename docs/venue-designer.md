@@ -65,3 +65,15 @@ The owner/coordinator Operations screen renders a read-only approved floor plan,
 ## Workspace refinement
 
 Toolbar actions are grouped by task, the furniture library has searchable labels and simple SVG symbols, and the two side panels can be hidden independently. Focus canvas is an in-page full-viewport workspace, not native browser fullscreen; Exit focus or Escape leaves it. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z work within the designer outside text inputs. Seat and guest lookup use maps, and pointer drag redraws are coalesced per animation frame. Full floor rendering still occurs per frame; performance at maximum supported layout sizes needs additional benchmarking. No seating, role or storage rules change in this phase.
+
+## Release readiness checklist
+
+- Exact release commit must pass regression, browser and Firestore emulator checks. Browser fixtures must remove the organizer shell's aria-hidden attribute when simulating authenticated access.
+- Large reception browser smoke fixture: 60 tables, 600 chairs, 300 assignments; test payload caps, initial mount ceiling and seat identity after rotation/undo. CI time is not a measured mobile frame rate.
+- Clean working drafts are re-read on entry; dirty drafts are preserved and stale saves rejected by transaction revision. A failed read disables cloud save until reload succeeds. Offline geometry export excludes assignments; do not treat it as a complete seating backup.
+- Before deployment, back up Firestore and identify the currently deployed rules and function versions. Deploy only the new reviewVenuePublication callable and compatible rules from the tested release commit. Keep PR draft until CI and backend smoke checks are complete.
+- Use a staging Firebase project or emulator for publish tests: unauthenticated, anonymous, finance and coordinator calls denied; owner preview and publication; stale token rejected; previous snapshot retained. Do not publish synthetic guest or layout records in production.
+- After production rollout, verify organizer access, Guest List, venue draft save/reload, existing guest RSVP/camera/invitation flows, and read-only seating status without creating an approved layout. Approval of real seating remains an explicit owner action.
+- Rollback: revert frontend release via a new main commit, restore prior rules only after checking compatibility with stored private venue records; retain approved snapshots and all guest/table records. Do not delete venue records or blindly restore a stale full database backup.
+
+Remaining gates: actual callable integration test in a staging/emulator environment, review of concurrent guest check-in writes, manual real-device UX verification, and production deployment. No automatic migration or approval is performed by release itself.

@@ -934,6 +934,52 @@ try{
   await page.close();
   console.log("PASS grouped tools, visual object search and focus workspace",width);
  }
+ // Large but realistic reception fixture: 60 tables, 600 chairs, 300 assignments.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  const timing=await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),f=plan.floors[0];f.width=40;f.height=30;
+    const assignments=[],guests=[];
+    for(let i=0;i<60;i++){
+     const o=m.createObject("round",2+i%10*4,2+Math.floor(i/10)*4,{w:1.8,capacity:10,label:"T"+(i+1)});
+     f.objects.push(o);guests.push({id:"g"+i,name:"Synthetic party "+i,seats:5,confirmed:5,rsvp:"Yes"});
+     assignments.push(...o.seats.slice(0,5).map(s=>({guestId:"g"+i,seatId:s.id})));
+    }
+    window.__largeOriginal=JSON.stringify(assignments);
+    const start=performance.now();
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments,guests});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return {ms:Math.round(performance.now()-start),geometryBytes:new TextEncoder().encode(JSON.stringify(plan)).length,assignmentBytes:new TextEncoder().encode(JSON.stringify(assignments)).length};
+  });
+  assert.ok(timing.ms<10000,"Large fixture render exceeded 10 second smoke-test ceiling: "+timing.ms);
+  assert.ok(timing.geometryBytes<350000&&timing.assignmentBytes<100000);
+  assert.equal(await page.locator("[data-canvas] [data-object]").count(),60);
+  assert.equal(await page.locator("[data-canvas] [data-seat]").count(),600);
+  await page.locator('[data-action="warnings"]').click();
+  await page.locator('[data-action="seating"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),300);
+  await page.locator('[data-action="seating"]').click();
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  await page.locator('[data-action="rotate-quarter"]').click();
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.evaluate(()=>JSON.stringify(window.__venue.getAssignments())),await page.evaluate(()=>window.__largeOriginal));
+  console.log("PASS large reception smoke test",JSON.stringify(timing));
+  await page.close();
+ }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");
  for(const width of [390,1024]){
