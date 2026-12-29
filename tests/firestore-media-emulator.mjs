@@ -88,14 +88,18 @@ try{
   const ref=db=>doc(db,"weddings","main","guests","checkin-fixture");
   const prior={name:"Synthetic party",seats:4,confirmed:3,rsvp:"Yes",checkedIn:0};
   await assertSucceeds(setDoc(ref(owner),prior));
-  const save=(db,count)=>runTransaction(db,async tx=>{
-   const snap=await tx.get(ref(db));verifyCheckInWrite(prior,snap.data(),{checkedIn:count});
+  const save=(db,count,expected=prior)=>runTransaction(db,async tx=>{
+   const snap=await tx.get(ref(db));verifyCheckInWrite(expected,snap.data(),{checkedIn:count});
    tx.update(ref(db),{checkedIn:count,updatedAt:serverTimestamp()});
   });
   const results=await Promise.allSettled([save(owner,1),save(coordinator,2)]);
   assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
   assert.equal(results.filter(r=>r.status==="rejected"&&r.reason.code==="attendance-conflict").length,1);
   const final=(await getDoc(ref(owner))).data();assert.ok([1,2].includes(final.checkedIn));assert.equal(final.confirmed,3);
-  await assertFails(save(finance,3));
+  // Use the current revision so the application conflict guard does not
+  // mask the server-side authorization test.
+  await assertFails(save(finance,3,final));
+  await assertFails(setDoc(ref(finance),{checkedIn:3},{merge:true}));
+  assert.deepEqual((await getDoc(ref(owner))).data(),final);
  });
 }finally{await env.cleanup();}
