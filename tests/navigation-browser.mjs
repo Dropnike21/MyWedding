@@ -976,7 +976,7 @@ try{
   await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
   await page.locator('[data-action="rotate-quarter"]').click();
   await page.locator('[data-action="undo"]').click();
-  assert.equal(await page.evaluate(()=>JSON.stringify(window.__venue.getAssignments())),await page.evaluate(()=>window.__largeOriginal));
+  assert.deepEqual(await page.evaluate(()=>window.__venue.getAssignments()),JSON.parse(await page.evaluate(()=>window.__largeOriginal)));
   console.log("PASS large reception smoke test",JSON.stringify(timing));
   await page.close();
  }
