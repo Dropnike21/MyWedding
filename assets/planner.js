@@ -1,4 +1,4 @@
-import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue6";
+import { plannerFirestore } from "./planner-firestore.js?v=20261229-venue7";
 import {mountMediaEditor,ALL_MEDIA_SLOTS} from "./wedding-media.js?v=20261227-media1";
 import { callWeddingFunction } from "./firebase-services.js?v=20261119-guestdetails1";
 (() => {
@@ -206,7 +206,7 @@ function save() {
         // Keep a persistent, actionable warning rather than interrupting
         // another task with a browser alert. Retry save remains available.
         const note=document.querySelector(".planner-toolbar small");
-        if(note)note.textContent="Changes could not be saved. Keep this tab open and use Retry save.";
+        if(note)note.textContent=error?.code==="attendance-conflict"?"Attendance changed on another device. This save was rejected. Export your planning backup before reloading, then review the current guest count. Retrying unchanged edits will not resolve the conflict.":"Changes could not be saved. Keep this tab open and use Retry save.";
         return false;
       });
   }
