@@ -52,12 +52,13 @@ function putImage(el,src){
  el.hidden=!src;
  const card=el.closest("[data-optional-media]");if(card)card.hidden=!src;
 }
+export const paletteNames=Object.freeze({"#F6C6C6":"Blush Pink","#D2E1C0":"Sage Green","#D8C4E9":"Lavender","#F4BB9D":"Peach","#FDF7BD":"Butter Yellow","#D0F0FD":"Powder Blue"});
 function applySlot(slot,data){
  const media=normalizeMedia(slot,data);if(!media)return;
  for(const el of document.querySelectorAll('[data-media-slot="'+slot+'"]')){
   if(slot==="palette"){
    el.replaceChildren();
-   for(const color of media.colors){const swatch=document.createElement("div");swatch.className="wedding-swatch";const sample=document.createElement("span");sample.style.backgroundColor=color;const label=document.createElement("small");label.textContent=color;swatch.append(sample,label);el.append(swatch);}
+   for(const color of media.colors){const swatch=document.createElement("div");swatch.className="wedding-swatch";const sample=document.createElement("span");sample.style.backgroundColor=color;const label=document.createElement("small");label.textContent=paletteNames[color]||color;swatch.title=color;swatch.append(sample,label);el.append(swatch);}
    const section=el.closest("[data-optional-media]");if(section)section.hidden=!media.colors.length;
   }else{
    putImage(el,media.src);

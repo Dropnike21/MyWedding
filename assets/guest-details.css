@@ -407,3 +407,52 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:rad
 .booklet-code-entry .booklet-primary{width:100%;min-width:0}
 #booklet-code-error{font-size:12px;color:#8a302d}
 #booklet-code-error:empty{display:none}
+
+
+/* Storybook preview: an atmospheric portrait backdrop and a printed-photo
+   spread. Uses existing public site assets, not the private Drive archive. */
+.invitation-booklet:before{
+  inset:0;filter:none;opacity:1;
+  background:linear-gradient(90deg,#f8f1e9a3,#fffaf3e8 38%,#fffaf3e8 62%,#f8f1e9a3),url("./photos/hero-desktop.webp") center/cover no-repeat;
+}
+.invitation-booklet:after{background:radial-gradient(ellipse at center,transparent 40%,#6b594929 100%);opacity:.8}
+.booklet-spread,.booklet-spread.is-spread{
+  box-shadow:0 2px 0 2px #9d8063,0 5px 0 3px #c6ae8d,0 9px 0 4px #a68b70,0 24px 50px #392c2460;
+}
+.booklet-page{background-color:#fffdf7;background-image:repeating-linear-gradient(0deg,#866d4a04 0 1px,transparent 1px 3px),linear-gradient(110deg,#fffefa,#fcf5eb)}
+.booklet-cover{background-image:linear-gradient(145deg,#fef9ee,#eedbcf);outline-color:#ae8c77}
+.booklet-turn-back.storybook-real-back{display:grid;place-items:stretch;grid-template-rows:minmax(0,1fr) auto;color:var(--ink);font:inherit;outline:0}
+.booklet-turn-leaf{filter:drop-shadow(2px 2px 5px #36291b35);pointer-events:none}
+.storybook-memories{--floral-size:102px}
+.storybook-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:12px;padding:8px 3px 10px;align-items:center}
+.storybook-print{margin:0;padding:5px 5px 10px;background:#fff;box-shadow:0 4px 8px #69544530;border:1px solid #e7d9c8;transform:rotate(-2deg);min-width:0}
+.storybook-print:nth-child(even){transform:rotate(2deg)}
+.storybook-print img{width:100%;aspect-ratio:4/5;display:block;object-fit:cover}
+.storybook-pair .storybook-print img{aspect-ratio:3/4}
+.storybook-print figcaption{font:12px/1.3 Georgia,serif;margin-top:4px}
+.booklet-page img[role="button"]{cursor:zoom-in}
+.booklet-page img[role="button"]:focus-visible{outline:3px solid #45644e;outline-offset:2px}
+.booklet-attire .wedding-palette-grid{grid-template-columns:repeat(auto-fit,minmax(74px,1fr))}
+.booklet-attire .wedding-swatch small{font-size:10px;white-space:normal;line-height:1.2}
+.storybook-photo-dialog{width:min(95vw,850px);max-height:92dvh;padding:12px;border:1px solid #c8b59d;border-radius:10px;background:#fffdf6;color:#354a40}
+.storybook-photo-dialog::backdrop{background:#211c18c9}
+.storybook-photo-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:0 0 10px;font:14px system-ui,sans-serif}
+.storybook-photo-toolbar :is(button,a){padding:10px;border:1px solid #a7b4a3;border-radius:5px;background:#fff;color:#354a40;text-decoration:none;min-height:44px}
+.storybook-photo-toolbar label{display:flex;align-items:center;gap:6px}
+.storybook-photo-viewport{max-height:73dvh;overflow:auto;overscroll-behavior:contain}
+.storybook-photo-viewport img{display:block;width:100%;height:auto;max-width:none}
+@media(max-width:899px){
+ .invitation-booklet:before{background:linear-gradient(#fcf4e9b8,#fffaf2d9),url("./photos/hero-mobile.webp") center/cover no-repeat}
+ .storybook-photos{gap:8px}
+ .storybook-print{padding:4px 4px 7px}
+}
+.storybook-reading{overflow:auto}
+.storybook-reading .booklet-shell{height:auto;min-height:100dvh;display:block;max-width:740px}
+.storybook-reading .booklet-top{position:sticky;top:0;z-index:9;background:#f9f4eafa;padding:7px}
+.storybook-reading .booklet-stage,.storybook-reading .booklet-stage.is-spread{height:auto;width:100%!important;display:block;padding:8px 10px;overflow:visible}
+.storybook-reading .booklet-spread{height:auto;display:grid;grid-template-columns:1fr;gap:18px;box-shadow:none}
+.storybook-reading .booklet-page{height:auto;min-height:0;scroll-margin-top:72px;box-shadow:0 6px 16px #59412a25}
+.storybook-reading .booklet-page-content{overflow:visible;max-height:none;padding:42px 28px 18px}
+.storybook-reading .booklet-page .booklet-photo,.storybook-reading .booklet-page .booklet-photo-wide{max-height:none;width:min(100%,300px)}
+.storybook-reading .booklet-attire .guest-attire-grid img{max-height:none}
+.storybook-reading .booklet-scroll-hint{display:none}
