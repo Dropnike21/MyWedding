@@ -41,6 +41,7 @@ try{
    view.classList.add("planner-authenticated");
    document.querySelector("#planner-access-gate").hidden=true;
    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
    document.querySelector("#planner-workspace").innerHTML='<div style="height:2200px">Synthetic layout test content</div>';
    const header=document.querySelector(".site-header");
    document.documentElement.style.setProperty("--site-nav-height",Math.ceil(header.getBoundingClientRect().height)+"px");
@@ -332,6 +333,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const mod=await import("/assets/venue-editor.js");
     window.__savedVenue=null;
     window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"),{save:async plan=>{window.__savedVenue=plan;},status:"Synthetic cloud draft"});
@@ -393,6 +395,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const mod=await import("/assets/venue-editor.js");
     window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"),{
       guests:[{id:"g1",name:"Example Family",seats:3,rsvp:"Yes",confirmed:2},{id:"g2",name:"Example Friend",seats:1,rsvp:"Pending"}],
@@ -446,6 +449,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const m=await import("/assets/venue-model.js?v=4");
     const editor=await import("/assets/venue-editor.js"),panel=await import("/assets/venue-guest-panel.js");
     const plan=m.createPlan();plan.floors[0].objects.push(m.createObject("round",4,4,{label:"Family",capacity:4}));
@@ -500,6 +504,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const m=await import("/assets/venue-model.js?v=5"),editor=await import("/assets/venue-editor.js");
     const plan=m.createPlan(),o=m.createObject("round",7,5,{w:1.8,capacity:10});plan.floors[0].objects.push(o);
     const upper=m.createFloor("Upper floor",12,9);plan.floors.push(upper);
@@ -553,6 +558,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const m=await import("/assets/venue-model.js?v=6"),editor=await import("/assets/venue-editor.js");
     const plan=m.createPlan(),f=plan.floors[0];
     f.objects.push(m.createObject("rectangle",5,4,{label:"Family",w:2,h:1,capacity:6}),m.createObject("round",8,6,{label:"Friends"}),m.createObject("stage",14.5,8,{w:3,h:2}));
@@ -609,6 +615,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js");
     const plan=m.createPlan(),f=plan.floors[0];f.objects.push(m.createObject("round",4,4,{capacity:6}));
     plan.floors.push(m.createFloor("Upper floor",10,10));window.__original=structuredClone(f.objects[0]);window.__floorIds=plan.floors.map(f=>f.id);
@@ -670,6 +677,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js");
     const plan=m.createPlan(),table=m.createObject("round",4,4,{label:"Family",capacity:6});plan.floors[0].objects.push(table);
     const assignments=[{guestId:"g1",seatId:table.seats[0].id}],saved=new Map();
@@ -738,6 +746,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const m=await import("/assets/venue-model.js?v=7"),mod=await import("/assets/venue-approval.js"),panel=await import("/assets/venue-guest-panel.js");
     const plan=m.createPlan(),o=m.createObject("round",4,4,{label:"Family",capacity:4});plan.floors[0].objects.push(o);
     const guest={id:"g1",name:"Example family",seats:2,rsvp:"Yes",confirmed:2};
@@ -794,6 +803,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js"),panel=await import("/assets/venue-export-panel.js");
     const plan=m.createPlan(),o=m.createObject("round",4,4,{label:"PRIVATE FAMILY",capacity:6});plan.floors[0].objects.push(o);
     plan.floors.push(m.createFloor("Upper floor",10,8));
@@ -840,6 +850,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const m=await import("/assets/venue-model.js?v=7"),mod=await import("/assets/venue-attendance.js");
     const plan=m.createPlan(),ground=plan.floors[0],upper=m.createFloor("Upper floor",12,8);
     const a=m.createObject("round",4,4,{label:"Family",capacity:6}),b=m.createObject("rectangle",4,4,{label:"Friends",capacity:4}),c=m.createObject("round",10,5,{label:"Single table",capacity:4});
@@ -855,7 +866,7 @@ try{
   assert.equal(await page.locator('[data-attendance-state="expected"]').count(),1);
   await page.locator("[data-map-search]").fill("split family");
   const targetFloor=await page.evaluate(()=>window.__mapFloor);
-  const location=page.locator('[data-map-location-floor="'+targetFloor+'"]');
+  const location=page.getByRole("button",{name:"Show Upper floor / Friends",exact:true});
   assert.equal(await location.count(),1,await page.locator("[data-map-results]").textContent());
   await location.click();
   assert.equal(await page.locator("[data-map-floor]").inputValue(),targetFloor);
@@ -893,6 +904,7 @@ try{
     document.querySelector("#view-planner").classList.add("planner-authenticated");
     document.querySelector("#planner-access-gate").hidden=true;
     document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
     const mod=await import("/assets/venue-editor.js");
     window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"));
   });
