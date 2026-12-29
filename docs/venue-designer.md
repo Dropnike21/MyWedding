@@ -77,3 +77,7 @@ Toolbar actions are grouped by task, the furniture library has searchable labels
 - Rollback: revert frontend release via a new main commit, restore prior rules only after checking compatibility with stored private venue records; retain approved snapshots and all guest/table records. Do not delete venue records or blindly restore a stale full database backup.
 
 Remaining gates: actual callable integration test in a staging/emulator environment, review of concurrent guest check-in writes, manual real-device UX verification, and production deployment. No automatic migration or approval is performed by release itself.
+
+### Attendance and callable release checks
+
+Manual check-in changes now use a transaction to compare the current guest attendance and reservation fields with the organizer's loaded record before committing the entire save. A stale count is rejected; unrelated guest notes are not overwritten by the attendance guard. On conflict, preserve any other unsaved edits in a private backup and reload the latest record; automatic conflict merging is not provided. Older deployed clients and direct authorized writes do not use this new client guard. Emulator tests cover simultaneous owner/coordinator transactions and invoke the actual approval callable handler with synthetic authentication contexts against a separate demo project. This is not a live Firebase transport or production deployment test.

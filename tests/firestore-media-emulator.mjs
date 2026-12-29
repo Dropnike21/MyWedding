@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 import {initializeTestEnvironment,assertSucceeds,assertFails} from "@firebase/rules-unit-testing";
-import {doc,collection,getDoc,getDocs,setDoc,serverTimestamp} from "firebase/firestore";
+import {doc,collection,getDoc,getDocs,setDoc,runTransaction,serverTimestamp} from "firebase/firestore";
 import test from "node:test";
 import assert from "node:assert/strict";
 const rules=readFileSync(new URL("../firestore.rules",import.meta.url),"utf8");
@@ -82,5 +82,20 @@ try{
     await assertSucceeds(getDoc(ref(db)));await assertFails(setDoc(ref(db),{revision:2}));await assertFails(setDoc(ref(db,"previous"),{revision:1}));
   }
   for(const db of [guest,visitor,finance]){await assertFails(getDoc(ref(db)));await assertFails(setDoc(ref(db),{revision:2}));}
+ });
+ await test("two organizers cannot overwrite a competing manual check-in transaction",async()=>{
+  const {verifyCheckInWrite}=await import("data:text/javascript;base64,"+Buffer.from(readFileSync(new URL("../assets/planner-checkin.js",import.meta.url),"utf8")).toString("base64"));
+  const ref=db=>doc(db,"weddings","main","guests","checkin-fixture");
+  const prior={name:"Synthetic party",seats:4,confirmed:3,rsvp:"Yes",checkedIn:0};
+  await assertSucceeds(setDoc(ref(owner),prior));
+  const save=(db,count)=>runTransaction(db,async tx=>{
+   const snap=await tx.get(ref(db));verifyCheckInWrite(prior,snap.data(),{checkedIn:count});
+   tx.update(ref(db),{checkedIn:count,updatedAt:serverTimestamp()});
+  });
+  const results=await Promise.allSettled([save(owner,1),save(coordinator,2)]);
+  assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal(results.filter(r=>r.status==="rejected"&&r.reason.code==="attendance-conflict").length,1);
+  const final=(await getDoc(ref(owner))).data();assert.ok([1,2].includes(final.checkedIn));assert.equal(final.confirmed,3);
+  await assertFails(save(finance,3));
  });
 }finally{await env.cleanup();}
