@@ -41,6 +41,7 @@ try{
    view.classList.add("planner-authenticated");
    document.querySelector("#planner-access-gate").hidden=true;
    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
    document.querySelector("#planner-workspace").innerHTML='<div style="height:2200px">Synthetic layout test content</div>';
    const header=document.querySelector(".site-header");
    document.documentElement.style.setProperty("--site-nav-height",Math.ceil(header.getBoundingClientRect().height)+"px");
@@ -315,6 +316,669 @@ try{
   await fresh.close();
   console.log("PASS same-tab return from home and immersive camera");
   await context.close();
+ }
+ // Venue prototype: run the actual SVG editor with no Firebase or guest data.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const mod=await import("/assets/venue-editor.js");
+    window.__savedVenue=null;
+    window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"),{save:async plan=>{window.__savedVenue=plan;},status:"Synthetic cloud draft"});
+  });
+  await page.locator('[data-add="round"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-seat]').count(),8);
+  const before=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0]);
+  await page.locator('[data-object-form] [name="w"]').fill("1.8");
+  await page.locator('[data-object-form] [name="capacity"]').fill("10");
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  const after=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0]);
+  assert.equal(after.w,1.8);assert.equal(after.seats.length,10);assert.deepEqual(after.seats.slice(0,8),before.seats);
+  assert.equal(await page.locator('[data-canvas] [data-seat]').count(),10);
+  await page.locator('[data-action="save"]').click();
+  await page.waitForFunction(()=>window.__savedVenue?.floors[0].objects[0].seats.length===10);
+  assert.ok(await page.locator('[data-action="save"]').isDisabled());
+  assert.match(await page.locator("[data-save-status]").textContent(),/draft saved/);
+  await page.evaluate(async()=>{const mod=await import("/assets/venue-editor.js");window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:window.__savedVenue,save:async()=>{throw Error("Another organizer saved a newer draft.");}});});
+  assert.equal(await page.locator('[data-canvas] [data-seat]').count(),10);
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  await page.locator('[data-object-form] [name="w"]').fill("2");
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  await page.locator('[data-action="save"]').click();
+  await page.waitForFunction(()=>document.querySelector("[data-status]").textContent.includes("newer draft"));
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0].w),2);
+  assert.ok(await page.locator('[data-action="save"]').isEnabled());
+  await page.locator('[data-action="duplicate"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),2);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),1);
+  await page.locator('[data-action="redo"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),2);
+  await page.locator('[data-add="banquet"]').click();
+  await page.locator('[name="arrangement"]').selectOption("sides");
+  for(let i=0;i<4;i++)await page.locator('[name="side'+i+'"]').fill(String([6,6,1,1][i]));
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.at(-1).seats.length),14);
+  await page.locator('[data-action="add-floor"]').click();
+  await page.locator('[data-add="stairs"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors.length),2);
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Venue workspace overflows "+width);
+  await page.close();
+  console.log("PASS venue geometry editor",width);
+ }
+ // Interactive draft seating: synthetic parties only.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const mod=await import("/assets/venue-editor.js");
+    window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"),{
+      guests:[{id:"g1",name:"Example Family",seats:3,rsvp:"Yes",confirmed:2},{id:"g2",name:"Example Friend",seats:1,rsvp:"Pending"}],
+      save:async(plan,assignments)=>{window.__savedAssignments=assignments;window.__savedGeometry=plan;}
+    });
+  });
+  await page.locator('[data-add="round"]').click();
+  await page.locator('[data-action="seating"]').click();
+  await page.locator("[data-party]").selectOption("g1");
+  await page.locator("[data-select-seat]").first().click();
+  await page.locator('[data-action="assign-seat"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="assign-party"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),3);
+  await page.locator("[data-party]").selectOption("g2");
+  await page.locator("[data-select-seat]").first().click();
+  assert.ok(await page.locator('[data-action="assign-seat"]').isDisabled());
+  await page.locator("[data-select-seat]").nth(3).click();
+  await page.locator('[data-action="assign-seat"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),4);
+  assert.match(await page.locator("[data-seating-summary]").textContent(),/4 \/ 8 seats assigned/);
+  await page.locator('[data-action="delete"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-object]').count(),1);
+  assert.match(await page.locator("[data-status]").textContent(),/missing assigned seat/);
+  await page.locator('[name="capacity"]').fill("2");
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  assert.equal(await page.locator('[data-canvas] [data-seat]').count(),8);
+  await page.locator('[data-action="release-seat"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),3);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),4);
+  await page.locator('[data-action="save"]').click();
+  await page.waitForFunction(()=>window.__savedAssignments?.length===4);
+  assert.equal(await page.evaluate(()=>Object.hasOwn(window.__savedGeometry,"assignments")),false);
+  await page.close();
+  console.log("PASS draft seating assignment and removal protection",width);
+ }
+ // Guest-profile and venue designer share the same stable seat IDs.
+ {
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=4");
+    const editor=await import("/assets/venue-editor.js"),panel=await import("/assets/venue-guest-panel.js");
+    const plan=m.createPlan();plan.floors[0].objects.push(m.createObject("round",4,4,{label:"Family",capacity:4}));
+    const guests=[{id:"family",name:"Example Family",seats:2,table:"Family",rsvp:"Yes",confirmed:2},{id:"friend",name:"Example Friend",seats:1,table:"Family",rsvp:"Pending"}];
+    window.__draft={plan,assignments:[],dirty:false};
+    const host=document.querySelector("#planner-workspace");
+    window.__showEditor=()=>editor.mountVenueEditor(host,{initialPlan:window.__draft.plan,assignments:window.__draft.assignments,guests,legacyTables:[{name:"Family"}],onChange:(p,a)=>{window.__draft.plan=p;window.__draft.assignments=a;window.__draft.dirty=true;}});
+    window.__showGuest=()=>panel.mountGuestSeatPanel(host,{plan:window.__draft.plan,assignments:window.__draft.assignments,guest:guests[0],guests,isDirty:()=>window.__draft.dirty,onChange:a=>{window.__draft.assignments=a;window.__draft.dirty=true;},save:async()=>{window.__draft.dirty=false;}});
+    window.__showGuest();
+  });
+  await page.locator("[data-choices] input").nth(0).check();
+  await page.locator("[data-choices] input").nth(1).check();
+  await page.locator("[data-apply]").click();
+  assert.match(await page.locator("[data-locations]").textContent(),/Family · 1, 2/);
+  await page.locator("[data-save]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-feedback]").textContent.includes("saved"));
+  await page.evaluate(()=>window.__showEditor());
+  await page.locator('[data-migration] summary').click();
+  await page.locator('[data-action="migration-preview"]').click();
+  assert.match(await page.locator("[data-migration-results]").textContent(),/1 seats can be allocated/);
+  assert.equal(await page.evaluate(()=>window.__draft.assignments.length),2,"Preview must not assign seats");
+  page.once("dialog",d=>d.accept());
+  await page.locator('[data-action="migration-apply"]').click();
+  assert.equal(await page.evaluate(()=>window.__draft.assignments.length),3);
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  await page.locator('[name="label"]').fill("Renamed family table");
+  await page.locator('[data-object-form] button[type="submit"]').click();
+  await page.evaluate(()=>window.__showGuest());
+  assert.match(await page.locator("[data-locations]").textContent(),/Renamed family table · 1, 2/);
+  assert.ok(await page.locator("[data-choices] input").nth(2).isDisabled());
+  assert.equal(await page.locator("[data-choices] input:checked").count(),2);
+  await page.locator("[data-choices] input").nth(0).uncheck();
+  await page.locator("[data-apply]").click();
+  await page.evaluate(()=>window.__showEditor());
+  assert.equal(await page.evaluate(()=>window.__draft.assignments.length),2);
+  await page.close();
+  console.log("PASS bidirectional draft guest seating and migration preview");
+ }
+ // Direct architectural tools, presets and floor transfers.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=5"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),o=m.createObject("round",7,5,{w:1.8,capacity:10});plan.floors[0].objects.push(o);
+    const upper=m.createFloor("Upper floor",12,9);plan.floors.push(upper);
+    window.__initialSeat=o.seats[0].id;window.__upper=upper.id;
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments:[{guestId:"g1",seatId:o.seats[0].id}],guests:[{id:"g1",name:"Example Family",seats:1,rsvp:"Yes",confirmed:1}]});
+  });
+  await page.locator('[data-canvas]').scrollIntoViewIfNeeded();
+  async function clickPlan(x,y){
+    const p=await page.locator("[data-canvas]").evaluate((svg,[x,y])=>{const p=svg.createSVGPoint();p.x=x;p.y=y;const screen=p.matrixTransform(svg.getScreenCTM());return {x:screen.x,y:screen.y};},[x,y]);
+    await page.mouse.click(p.x,p.y);
+  }
+  await page.locator('[data-action="wall-tool"]').click();
+  await clickPlan(1,1);await clickPlan(5,1);
+  const wall=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.find(o=>o.type==="wall"));
+  assert.equal(wall.w,4);assert.equal(wall.h,.2);assert.equal(wall.angle,0);
+  await page.locator('[data-action="measure-tool"]').click();
+  await clickPlan(1,2);await clickPlan(4,6);
+  assert.match(await page.locator("[data-status]").textContent(),/5.00 m/);
+  assert.equal(await page.locator("[data-measure-guide]").count(),1);
+  await page.locator('[data-action="measure-tool"]').click();
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  page.once("dialog",d=>d.accept("Large round 10"));
+  await page.locator('[data-action="save-preset"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().presets.length),1);
+  await page.locator("[data-preset]").click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.filter(o=>o.type==="round").length),2);
+  assert.ok(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.at(-1).seats.every(s=>s.id!==window.__initialSeat)));
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  await page.locator('[data-target-floor]').selectOption(await page.evaluate(()=>window.__upper));
+  await page.locator('[data-action="move-floor"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[1].objects[0].seats[0].id),await page.evaluate(()=>window.__initialSeat));
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[1].objects.length),0);
+  await page.close();
+  console.log("PASS wall drawing, metric measurement, furniture presets and floor transfer");
+ }
+ // Canvas manipulation: real pointer handles, group actions and advisory warnings.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=6"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),f=plan.floors[0];
+    f.objects.push(m.createObject("rectangle",5,4,{label:"Family",w:2,h:1,capacity:6}),m.createObject("round",8,6,{label:"Friends"}),m.createObject("stage",14.5,8,{w:3,h:2}));
+    window.__seatIds=f.objects[0].seats.map(s=>s.id);
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments:[{guestId:"g1",seatId:window.__seatIds[0]}],guests:[{id:"g1",name:"Example guest",seats:1,rsvp:"Yes"}]});
+  });
+  const canvas=page.locator("[data-canvas]");
+  const objects=canvas.locator("[data-object]");
+  await objects.first().dispatchEvent("keydown",{key:"Enter"});
+  await canvas.scrollIntoViewIfNeeded();
+  async function dragHandle(kind,x,y){
+    const handle=canvas.locator('[data-handle="'+kind+'"]');
+    const box=await handle.boundingBox();
+    assert.ok(box,"Selected object must expose "+kind+" handle");
+    const end=await canvas.evaluate((svg,[x,y])=>{const p=svg.createSVGPoint();p.x=x;p.y=y;const s=p.matrixTransform(svg.getScreenCTM());return {x:s.x,y:s.y};},[x,y]);
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.down();await page.mouse.move(end.x,end.y,{steps:5});await page.mouse.up();
+  }
+  await dragHandle("resize",6.5,4.75);
+  let o=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0]);
+  assert.ok(Math.abs(o.w-3)<.11&&Math.abs(o.h-1.5)<.11,JSON.stringify(o));
+  assert.deepEqual(o.seats.map(s=>s.id),await page.evaluate(()=>window.__seatIds));
+  await dragHandle("rotate",7,4);
+  o=await page.evaluate(()=>window.__venue.getPlan().floors[0].objects[0]);assert.equal(o.angle,90);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="multi"]').click();
+  await objects.nth(1).dispatchEvent("keydown",{key:"Enter"});
+  assert.match(await page.locator("[data-properties]").textContent(),/2 objects selected/);
+  await page.locator('[data-action="align-y"]').click();
+  assert.deepEqual(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.slice(0,2).map(o=>o.y)),[5,5]);
+  await page.locator('[data-action="group-copy"]').click();
+  assert.equal(await objects.count(),5);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await objects.count(),3);
+  await page.locator('[data-action="warnings"]').click();
+  assert.match(await page.locator("[data-layout-warnings]").textContent(),/Stage may extend outside the floor/);
+  await page.close();
+  console.log("PASS canvas resize, rotation, multi-select and layout diagnostics");
+ }
+ // Per-floor tracing reference: local raster import, calibration and undo.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  const png=await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),f=plan.floors[0];f.objects.push(m.createObject("round",4,4,{capacity:6}));
+    plan.floors.push(m.createFloor("Upper floor",10,10));window.__original=structuredClone(f.objects[0]);window.__floorIds=plan.floors.map(f=>f.id);
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments:[{guestId:"g1",seatId:f.objects[0].seats[0].id}],guests:[{id:"g1",name:"Example guest",seats:1}]});
+    const c=document.createElement("canvas");c.width=600;c.height=400;const ctx=c.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,600,400);ctx.strokeStyle="black";ctx.lineWidth=5;ctx.strokeRect(25,25,550,350);return c.toDataURL("image/png").split(",")[1];
+  });
+  await page.locator('[data-action="reference-panel"]').click();
+  await page.locator("[data-reference-file]").setInputFiles({name:"test-plan.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+  await page.waitForSelector("[data-reference-image]");
+  await page.waitForFunction(()=>document.querySelector("[data-reference-status]").textContent.includes("Reference imported"));
+  assert.match(await page.locator("[data-reference-image]").getAttribute("href"),/^data:image\/jpeg;base64,/);
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].reference.width),15);
+  await page.locator("[data-known-distance]").fill("6");
+  await page.locator('[data-action="reference-calibrate"]').click();
+  const canvas=page.locator("[data-canvas]");
+  async function clickPlan(x,y){
+    const p=await canvas.evaluate((svg,[x,y])=>{const p=svg.createSVGPoint();p.x=x;p.y=y;const s=p.matrixTransform(svg.getScreenCTM());return {x:s.x,y:s.y};},[x,y]);
+    await page.mouse.click(p.x,p.y);
+  }
+  await clickPlan(2,2);await clickPlan(6,2);
+  const state=await page.evaluate(()=>window.__venue.getPlan().floors[0]);
+  assert.ok(state.reference.calibrated);assert.ok(Math.abs(state.reference.width-22.5)<.5);
+  assert.equal(state.width,15);assert.deepEqual(state.objects[0],await page.evaluate(()=>window.__original));
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-reference-form] [name="opacity"]').fill(".25");
+  await page.locator('[data-reference-form] button[type="submit"]').click();
+  assert.equal(await page.locator("[data-reference-image]").getAttribute("opacity"),"0.25");
+  await page.locator('[data-reference-form] [name="visible"]').uncheck();
+  await page.locator('[data-reference-form] button[type="submit"]').click();
+  assert.equal(await page.locator("[data-reference-image]").count(),0);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.locator("[data-reference-image]").count(),1);
+  await page.locator("[data-floor]").selectOption(await page.evaluate(()=>window.__floorIds[1]));
+  assert.equal(await page.locator("[data-reference-image]").count(),0);
+  await page.locator("[data-floor]").selectOption(await page.evaluate(()=>window.__floorIds[0]));
+  assert.equal(await page.locator("[data-reference-image]").count(),1);
+  page.once("dialog",d=>d.accept());
+  await page.locator('[data-action="reference-remove"]').click();
+  assert.equal(await page.locator("[data-reference-image]").count(),0);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.locator("[data-reference-image]").count(),1);
+  await page.close();
+  console.log("PASS private blueprint image import, metric calibration, opacity, floors and undo");
+ }
+ // Named alternatives: independent geometry/seat snapshots and stale revision handling.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),table=m.createObject("round",4,4,{label:"Family",capacity:6});plan.floors[0].objects.push(table);
+    const assignments=[{guestId:"g1",seatId:table.seats[0].id}],saved=new Map();
+    window.__alternatives=saved;
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments,guests:[{id:"g1",name:"Example guest",seats:1,rsvp:"Yes"}],save:async()=>{},alternatives:{
+      list:async()=>[...saved].map(([id,v])=>({id,name:v.name,revision:v.revision})),
+      save:async(id,name,p,a,revision)=>{if((saved.get(id)?.revision||0)!==revision)throw Error("Another organizer changed this alternative.");saved.set(id,structuredClone({name,plan:p,assignments:a,revision:revision+1}));return revision+1;},
+      load:async(id,revision)=>{const v=saved.get(id);if(!v||v.revision!==revision)throw Error("This alternative changed.");return structuredClone(v);}
+    }});
+  });
+  await page.locator('[data-action="alternatives-panel"]').click();
+  await page.waitForFunction(()=>!document.querySelector("[data-alternative-slot]").disabled);
+  await page.locator("[data-alternative-name]").fill("Round reception");
+  await page.locator('[data-action="alternative-save"]').click();
+  await page.waitForFunction(()=>document.querySelector("[data-alternative-status]").textContent.includes("Alternative saved"));
+  assert.equal(await page.evaluate(()=>window.__alternatives.size),1);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),1);
+  await page.locator('[data-add="banquet"]').click();
+  await page.locator("[data-alternative-slot]").selectOption("layout-2");
+  await page.locator("[data-alternative-name]").fill("Banquet reception");
+  await page.locator('[data-action="alternative-save"]').click();
+  await page.waitForFunction(()=>window.__alternatives.size===2&&!document.querySelector("[data-alternative-slot]").disabled);
+  assert.equal(await page.evaluate(()=>window.__alternatives.get("layout-1").plan.floors[0].objects.length),1);
+  assert.equal(await page.evaluate(()=>window.__alternatives.get("layout-2").plan.floors[0].objects.length),2);
+  await page.locator("[data-alternative-slot]").selectOption("layout-1");
+  page.once("dialog",d=>d.dismiss());
+  await page.locator('[data-action="alternative-restore"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),2);
+  page.once("dialog",d=>d.accept());
+  await page.locator('[data-action="alternative-restore"]').click();
+  await page.waitForFunction(()=>document.querySelector("[data-alternative-status]").textContent.includes("Alternative restored"));
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),1);
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  assert.ok(await page.locator('[data-action="save"]').isEnabled());
+  await page.locator('[data-action="undo"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),2);
+  // Concurrent update: the old slot revision must never overwrite a newer copy.
+  await page.evaluate(()=>{window.__alternatives.get("layout-1").revision++;});
+  await page.locator("[data-alternative-name]").fill("Stale overwrite");
+  page.once("dialog",d=>d.accept());
+  await page.locator('[data-action="alternative-save"]').click();
+  await page.waitForFunction(()=>document.querySelector("[data-alternative-status]").textContent.includes("Another organizer"));
+  assert.equal(await page.evaluate(()=>window.__alternatives.get("layout-1").name),"Round reception");
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),2);
+  await page.locator('[data-action="alternative-refresh"]').click();
+  await page.waitForFunction(()=>!document.querySelector("[data-alternative-slot]").disabled);
+  assert.ok(await page.locator('[data-action="alternative-save"]').isEnabled());
+  await page.close();
+  console.log("PASS independent layout alternatives, restore, undo and conflict protection",width);
+ }
+ // Owner approval UI: synthetic callable responses only; approved seat
+ // display remains independent from edits to the working draft.
+ {
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=7"),mod=await import("/assets/venue-approval.js"),panel=await import("/assets/venue-guest-panel.js");
+    const plan=m.createPlan(),o=m.createObject("round",4,4,{label:"Family",capacity:4});plan.floors[0].objects.push(o);
+    const guest={id:"g1",name:"Example family",seats:2,rsvp:"Yes",confirmed:2};
+    const approved={revision:1,plan:structuredClone(plan),assignments:[{guestId:"g1",seatId:o.seats[0].id}]};
+    window.__reviewBlocked=true;window.__stale=false;window.__revision=0;window.__publishCount=0;
+    const host=document.querySelector("#planner-workspace"),approvalHost=document.createElement("div"),guestHost=document.createElement("div");host.replaceChildren(approvalHost,guestHost);
+    window.__approval=mod.mountVenueApproval(approvalHost,{getSavedRevision:()=>window.__revision,run:async payload=>{
+      if(payload.action==="preview")return {draftRevision:payload.draftRevision,approvedRevision:1,token:"a".repeat(64),canPublish:!window.__reviewBlocked,blockCount:window.__reviewBlocked?1:0,warningCount:0,summary:{assigned:2,capacity:4,confirmed:2},issues:window.__reviewBlocked?[{severity:"block",name:"Example family",message:"Confirmed seats missing"}]:[]};
+      if(window.__stale)throw Error("Guest records changed.");
+      if(payload.reviewToken!=="a".repeat(64)||payload.confirmed!==true)throw Error("Invalid confirmation");
+      window.__publishCount++;return {revision:2};
+    }});
+    panel.mountGuestSeatPanel(guestHost,{approved,plan,assignments:[{guestId:"g1",seatId:o.seats[1].id}],guest,guests:[guest],isDirty:()=>false,onChange:()=>{}});
+  });
+  assert.ok(await page.locator("[data-approval-review]").isDisabled());
+  await page.evaluate(()=>{window.__revision=2;window.__approval.refresh();});
+  await page.locator("[data-approval-review]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-approval-status]").textContent.includes("blocking"));
+  assert.ok(await page.locator("[data-approval-publish]").isDisabled());
+  assert.match(await page.locator("[data-approval-results]").textContent(),/Confirmed seats missing/);
+  await page.evaluate(()=>{window.__reviewBlocked=false;});
+  await page.locator("[data-approval-review]").click();
+  await page.waitForFunction(()=>!document.querySelector("[data-approval-publish]").disabled);
+  page.once("dialog",d=>d.dismiss());await page.locator("[data-approval-publish]").click();
+  assert.equal(await page.evaluate(()=>window.__publishCount),0);
+  await page.evaluate(()=>{window.__stale=true;});
+  page.once("dialog",d=>d.accept());await page.locator("[data-approval-publish]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-approval-status]").textContent.includes("Guest records changed"));
+  assert.ok(await page.locator("[data-approval-publish]").isDisabled());
+  await page.evaluate(()=>{window.__stale=false;});
+  await page.locator("[data-approval-review]").click();
+  await page.waitForFunction(()=>!document.querySelector("[data-approval-publish]").disabled);
+  page.once("dialog",d=>d.accept());await page.locator("[data-approval-publish]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-approval-status]").textContent.includes("revision 2 saved"));
+  assert.equal(await page.evaluate(()=>window.__publishCount),1);
+  assert.match(await page.locator("[data-approved-locations]").textContent(),/Approved revision 1.*Seats 1/);
+  assert.match(await page.locator("[data-locations]").textContent(),/Family · 2/);
+  await page.close();
+  console.log("PASS owner approval review, stale review and distinct approved guest seating");
+ }
+ // Supplier drawings and private coordinator exports use separate data.
+ {
+  const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true,reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js"),panel=await import("/assets/venue-export-panel.js");
+    const plan=m.createPlan(),o=m.createObject("round",4,4,{label:"PRIVATE FAMILY",capacity:6});plan.floors[0].objects.push(o);
+    plan.floors.push(m.createFloor("Upper floor",10,8));
+    const assignments=[{guestId:"g1",seatId:o.seats[0].id}],guests=[{id:"g1",name:"PRIVATE GUEST",rsvp:"Yes",seats:1,contact:"SECRET CONTACT",code:"SECRET CODE"}];
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments,guests});
+    window.__showApprovedExports=()=>panel.mountVenueExports(document.querySelector("#planner-workspace"),{getSource:()=>({revision:3,plan,assignments}),getGuests:()=>guests});
+  });
+  await page.locator('[data-action="export-panel"]').click();
+  assert.equal(await page.locator('[data-venue-export="seating"]').isVisible(),false);
+  async function download(kind){
+   const pending=page.waitForEvent("download");await page.locator('[data-venue-export="'+kind+'"]').click();
+   const d=await pending;return {name:d.suggestedFilename(),data:await readFile(await d.path())};
+  }
+  const svg=await download("svg");assert.match(svg.name,/working-draft-floor-1\.svg$/);assert.match(svg.data.toString(),/F1-01/);assert.doesNotMatch(svg.data.toString(),/PRIVATE|SECRET/);
+  const png=await download("png");assert.equal(png.data.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+  const csv=await download("inventory");assert.match(csv.data.toString(),/Table chair/);assert.doesNotMatch(csv.data.toString(),/PRIVATE|SECRET/);
+  const popupPromise=page.waitForEvent("popup");
+  await page.locator('[data-venue-export="print-all"]').click();
+  const popup=await popupPromise;await popup.locator("#print").waitFor();
+  assert.equal(await popup.locator("svg").count(),2);assert.equal(await popup.locator("table").count(),2);
+  assert.doesNotMatch(await popup.locator("body").textContent(),/PRIVATE|SECRET/);await popup.close();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),1);
+  await page.evaluate(()=>window.__showApprovedExports());
+  assert.match(await page.locator("[data-export-source]").textContent(),/Approved seating revision 3/);
+  page.once("dialog",d=>d.accept());
+  const privateCsv=await download("seating");assert.match(privateCsv.data.toString(),/PRIVATE GUEST/);assert.doesNotMatch(privateCsv.data.toString(),/SECRET CONTACT|SECRET CODE/);
+  await page.close();
+  console.log("PASS supplier SVG/PNG/print and private approved seating CSV exports");
+ }
+ // Approved wedding-day map: search across floors, attendance refresh,
+ // split-party totals, and access to existing check-in records.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=7"),mod=await import("/assets/venue-attendance.js");
+    const plan=m.createPlan(),ground=plan.floors[0],upper=m.createFloor("Upper floor",12,8);
+    const a=m.createObject("round",4,4,{label:"Family",capacity:6}),b=m.createObject("rectangle",4,4,{label:"Friends",capacity:4}),c=m.createObject("round",10,5,{label:"Single table",capacity:4});
+    ground.objects.push(a,c);upper.objects.push(b);plan.floors.push(upper);
+    const assignments=[{guestId:"g1",seatId:a.seats[0].id},{guestId:"g1",seatId:b.seats[0].id},{guestId:"g2",seatId:c.seats[0].id},{guestId:"g2",seatId:c.seats[1].id}];
+    const guests=[{id:"g1",name:"Example split family",seats:2,rsvp:"Yes",confirmed:2,checkedIn:1},{id:"g2",name:"Example friends",seats:2,rsvp:"Yes",confirmed:2,checkedIn:0}];
+    const snapshot={revision:3,plan,assignments};
+    window.__mapOriginal=JSON.stringify(snapshot);window.__mapSnapshot=snapshot;window.__mapFloor=upper.id;window.__mapRefreshFail=false;window.__openedGuest="";
+    window.__map=mod.mountAttendanceMap(document.querySelector("#planner-workspace"),{snapshot,guests,openGuest:async id=>{window.__openedGuest=id;},refresh:async()=>{if(window.__mapRefreshFail)throw Error("Network unavailable");return {snapshot,guests:guests.map(g=>({...g,checkedIn:g.id==="g2"?2:g.checkedIn}))};}});
+  });
+  assert.match(await page.locator("[data-map-totals]").textContent(),/1 \/ 4 checked in/);
+  assert.equal(await page.locator('[data-attendance-state="party-level"]').count(),1);
+  assert.equal(await page.locator('[data-attendance-state="expected"]').count(),1);
+  await page.locator("[data-map-search]").fill("split family");
+  const targetFloor=await page.evaluate(()=>window.__mapFloor);
+  const location=page.getByRole("button",{name:"Show Upper floor / Friends",exact:true});
+  assert.equal(await location.count(),1,await page.locator("[data-map-results]").textContent());
+  await location.click();
+  assert.equal(await page.locator("[data-map-floor]").inputValue(),targetFloor);
+  assert.match(await page.locator("[data-map-details]").textContent(),/Party seated at multiple locations/);
+  await page.locator("[data-map-details]").getByRole("button",{name:"Open check-in record"}).click();
+  await page.waitForFunction(()=>window.__openedGuest==="g1");
+  await page.locator("[data-map-refresh]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-map-status]").textContent.includes("Server data refreshed"));
+  assert.match(await page.locator("[data-map-totals]").textContent(),/3 \/ 4 checked in/);
+  await page.locator("[data-map-floor]").selectOption({index:0});
+  assert.equal(await page.locator('[data-attendance-state="arrived"]').count(),1);
+  assert.equal(await page.locator('[data-map-seat][data-assigned="true"]').count(),3);
+  await page.evaluate(()=>{window.__mapRefreshFail=true;});
+  await page.locator("[data-map-refresh]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-map-status]").textContent.includes("last loaded snapshot"));
+  assert.match(await page.locator("[data-map-totals]").textContent(),/3 \/ 4 checked in/);
+  assert.equal(await page.evaluate(()=>JSON.stringify(window.__mapSnapshot)),await page.evaluate(()=>window.__mapOriginal));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  await page.close();
+  console.log("PASS approved attendance map, split parties and safe refresh",width);
+ }
+ // Beginner-friendly tool groups, library search and canvas focus.
+ for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const mod=await import("/assets/venue-editor.js");
+    window.__venue=mod.mountVenueEditor(document.querySelector("#planner-workspace"));
+  });
+  assert.equal(await page.locator(".venue-tool-group").count(),5);
+  await page.locator("[data-library-search]").fill("banquet");
+  assert.equal(await page.locator("[data-add]:visible").count(),1);
+  assert.equal(await page.locator('[data-add="banquet"] svg').count(),1);
+  await page.locator('[data-add="banquet"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),1);
+  await page.locator('[data-action="toggle-library"]').click();
+  assert.equal(await page.locator(".venue-library").isVisible(),false);
+  await page.locator('[data-action="toggle-properties"]').click();
+  assert.equal(await page.locator(".venue-properties").isVisible(),false);
+  await page.locator('[data-action="focus-workspace"]').click();
+  assert.equal(await page.locator(".venue-focus").count(),1);
+  await page.locator('[data-action="focus-workspace"]').press("Escape");
+  assert.equal(await page.locator(".venue-focus").count(),0);
+  await page.locator('[data-action="toggle-library"]').click();
+  await page.locator('[data-action="toggle-properties"]').click();
+  assert.equal(await page.locator(".venue-library").isVisible(),true);
+  assert.equal(await page.locator(".venue-properties").isVisible(),true);
+  await page.locator('[data-action="undo"]').press("Control+z");
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),0);
+  await page.locator('[data-action="redo"]').press("Control+Shift+z");
+  assert.equal(await page.evaluate(()=>window.__venue.getPlan().floors[0].objects.length),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  await page.close();
+  console.log("PASS grouped tools, visual object search and focus workspace",width);
+ }
+ // Large but realistic reception fixture: 60 tables, 600 chairs, 300 assignments.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!uri.pathname.startsWith("/assets/venue-"))return route.abort();
+    return route.continue();
+  });
+  await page.goto(url);
+  const timing=await page.evaluate(async()=>{
+    document.body.dataset.activeView="planner";
+    document.querySelectorAll(".view").forEach(el=>el.hidden=el.id!=="view-planner");
+    document.querySelector("#view-planner").classList.add("planner-authenticated");
+    document.querySelector("#planner-access-gate").hidden=true;
+    document.querySelector("#planner-secure-shell").hidden=false;
+    document.querySelector("#planner-secure-shell").removeAttribute("aria-hidden");
+    const m=await import("/assets/venue-model.js?v=7"),editor=await import("/assets/venue-editor.js");
+    const plan=m.createPlan(),f=plan.floors[0];f.width=40;f.height=30;
+    const assignments=[],guests=[];
+    for(let i=0;i<60;i++){
+     const o=m.createObject("round",2+i%10*4,2+Math.floor(i/10)*4,{w:1.8,capacity:10,label:"T"+(i+1)});
+     f.objects.push(o);guests.push({id:"g"+i,name:"Synthetic party "+i,seats:5,confirmed:5,rsvp:"Yes"});
+     assignments.push(...o.seats.slice(0,5).map(s=>({guestId:"g"+i,seatId:s.id})));
+    }
+    window.__largeOriginal=JSON.stringify(assignments);
+    const start=performance.now();
+    window.__venue=editor.mountVenueEditor(document.querySelector("#planner-workspace"),{initialPlan:plan,assignments,guests});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return {ms:Math.round(performance.now()-start),geometryBytes:new TextEncoder().encode(JSON.stringify(plan)).length,assignmentBytes:new TextEncoder().encode(JSON.stringify(assignments)).length};
+  });
+  assert.ok(timing.ms<10000,"Large fixture render exceeded 10 second smoke-test ceiling: "+timing.ms);
+  assert.ok(timing.geometryBytes<350000&&timing.assignmentBytes<100000);
+  assert.equal(await page.locator("[data-canvas] [data-object]").count(),60);
+  assert.equal(await page.locator("[data-canvas] [data-seat]").count(),600);
+  await page.locator('[data-action="warnings"]').click();
+  await page.locator('[data-action="seating"]').click();
+  assert.equal(await page.evaluate(()=>window.__venue.getAssignments().length),300);
+  await page.locator('[data-action="seating"]').click();
+  await page.locator('[data-canvas] [data-object]').first().dispatchEvent("keydown",{key:"Enter"});
+  await page.locator('[data-action="rotate-quarter"]').click();
+  await page.locator('[data-action="undo"]').click();
+  assert.deepEqual(await page.evaluate(()=>window.__venue.getAssignments()),JSON.parse(await page.evaluate(()=>window.__largeOriginal)));
+  console.log("PASS large reception smoke test",JSON.stringify(timing));
+  await page.close();
  }
  // Exercise actual media rendering and editor against synthetic local records.
  const mediaCode=(await readFile(resolve(root,"assets/wedding-media.js"),"utf8")).replace(/^import .*$/gm,"").replace(/^export\s+(?=(async\s+)?function|const|let)/gm,"");

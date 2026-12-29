@@ -58,3 +58,5 @@ jobs:
           java-version: '21'
       - run: npm install --no-save --no-package-lock firebase-tools@14 @firebase/rules-unit-testing@4 firebase@11
       - run: npx firebase emulators:exec --only firestore --project demo-my-wedding "node --test tests/firestore-media-emulator.mjs"
+      - run: npm install --prefix functions --omit=dev --no-package-lock
+      - run: npx firebase emulators:exec --only firestore --project demo-my-wedding-publication "node --test tests/venue-publication-emulator.mjs"

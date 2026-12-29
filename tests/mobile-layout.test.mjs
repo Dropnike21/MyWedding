@@ -7,7 +7,7 @@ const mobile=readFileSync(new URL("../assets/mobile-layout.css",import.meta.url)
 const app=readFileSync(new URL("../assets/app.js",import.meta.url),"utf8");
 const planner=readFileSync(new URL("../assets/planner.js",import.meta.url),"utf8");
 
-const plannerViews=["overview","guests","photos","visuals","guestguide","settings","budget","tasks","reports","operations","timeline","decisions"];
+const plannerViews=["overview","guests","venue","photos","visuals","guestguide","settings","budget","tasks","reports","operations","timeline","decisions"];
 
 test("top navigation remains accessible without a floating bottom overlay",()=>{
   const buttons=[...html.matchAll(/<button[^>]+data-view="([^"]+)"[^>]*>/g)];
