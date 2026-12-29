@@ -8,6 +8,8 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 
+import {verifyCheckInWrite} from "./planner-checkin.js?v=1";
+
 const WEDDING_ID = "main";
 const DEFAULT_OWNER_EMAILS = new Set([
   "babaynike2013@gmail.com",
@@ -446,12 +448,14 @@ export class PlannerFirestoreStore {
 
   async sync(data) {
     if (!this.enabled || !this.user || !this.shadow || this.auth?.currentUser?.uid!==this.user.uid) throw new Error("Organizer session is unavailable.");
-    const batch = writeBatch(this.db);
+    const batch = writeBatch(this.db),writes=[],attendanceChecks=[];
+    const stage=(ref,value,options)=>{writes.push({ref,value,options});if(options)batch.set(ref,value,options);else batch.set(ref,value);};
+    const actor=this.user.uid,shadow=this.shadow;
     const changed = [];
 
     if (stable(data.settings) !== stable(this.shadow.settings)) {
       if (this.role !== "owner") throw new Error("Only the owner can edit event setup.");
-      batch.set(doc(this.db,"weddings",WEDDING_ID), {
+      stage(doc(this.db,"weddings",WEDDING_ID), {
         settings:sanitize(Object.fromEntries(Object.entries(data.settings).filter(([key,value])=>stable(value)!==stable(this.shadow.settings[key])))), version:data.version, updatedAt:serverTimestamp()
       }, {merge:true});
       changed.push("settings");
@@ -469,7 +473,9 @@ export class PlannerFirestoreStore {
           const patch=prior
             ? Object.fromEntries(Object.entries(record).filter(([key,value])=>stable(value)!==stable(prior[key])))
             : record;
-          batch.set(doc(this.db,"weddings",WEDDING_ID,name,id), {
+          const ref=doc(this.db,"weddings",WEDDING_ID,name,id);
+          if(name==="guests"&&Object.hasOwn(patch,"checkedIn")&&(!prior||Number(patch.checkedIn??0)!==Number(prior.checkedIn??0)))attendanceChecks.push({ref,prior,patch});
+          stage(ref, {
             ...sanitize(patch),
             updatedAt:serverTimestamp(),
             ...(before.has(id)?{}:{createdAt:serverTimestamp()})
@@ -485,10 +491,19 @@ export class PlannerFirestoreStore {
       }
       return;
     }
-    batch.set(doc(collection(this.db,"weddings",WEDDING_ID,"audit")), {
+    stage(doc(collection(this.db,"weddings",WEDDING_ID,"audit")), {
       actorUid:this.user.uid, role:this.role, action:"update", sections:changed, at:serverTimestamp()
     });
-    await batch.commit();
+    if(attendanceChecks.length){
+      await runTransaction(this.db,async tx=>{
+        if(this.user?.uid!==actor||this.auth?.currentUser?.uid!==actor||this.shadow!==shadow)throw Error("Organizer session changed before saving attendance.");
+        const latest=await Promise.all(attendanceChecks.map(check=>tx.get(check.ref)));
+        attendanceChecks.forEach((check,i)=>verifyCheckInWrite(check.prior,latest[i].exists()?latest[i].data():null,check.patch));
+        if(this.user?.uid!==actor||this.auth?.currentUser?.uid!==actor||this.shadow!==shadow)throw Error("Organizer session changed before saving attendance.");
+        for(const w of writes){if(w.options)tx.set(w.ref,w.value,w.options);else tx.set(w.ref,w.value);}
+      });
+    }else await batch.commit();
+    if(this.user?.uid!==actor||this.shadow!==shadow)throw Error("Organizer session changed after saving.");
     this.shadow = structuredClone(data);
     if (changed.includes("settings") && this.role === "owner") {
       try {
