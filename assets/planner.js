@@ -1625,14 +1625,21 @@ async function getVenueDraftState(){
   if(!canOpenPlannerView("venue"))throw Error("Venue access is restricted.");
   let state=venueDraftSession;
   if(!state||state.actor!==actor){
-    state={actor,revision:0,editVersion:0,plan:null,assignments:[],dirty:false,pending:false,cloud:false,status:"Draft only. Export geometry to keep a copy."};
+    state={actor,revision:0,editVersion:0,plan:null,assignments:[],dirty:false,pending:false,cloud:false,status:"Draft only. Export JSON to keep a copy."};
     venueDraftSession=state;
-    if(remoteActive&&actor){
-      state.loading=plannerFirestore.loadVenueDraft(actor).then(result=>{
-        state.revision=result.revision;state.plan=result.plan;state.assignments=result.assignments;state.cloud=true;
-        state.status=result.plan?"Private saved draft loaded.":"No saved layout yet. Create your working draft.";
-      }).catch(()=>{state.status="Cloud draft unavailable. Export geometry to keep your work; use Reload saved draft after access is restored.";});
-    }
+  }
+  // Recheck clean drafts on entry. Never replace unsaved work or a pending
+  // save, even when another organizer has already saved a newer revision.
+  if(remoteActive&&actor&&!state.dirty&&!state.pending&&!state.loading){
+    const editVersion=state.editVersion;
+    state.loading=plannerFirestore.loadVenueDraft(actor).then(result=>{
+      if(venueDraftSession!==state||state.dirty||state.pending||state.editVersion!==editVersion)return;
+      state.revision=result.revision;state.plan=result.plan;state.assignments=result.assignments;state.cloud=true;
+      state.status=result.plan?"Private saved draft loaded.":"No saved layout yet. Create your working draft.";
+    }).catch(()=>{
+      if(venueDraftSession!==state||state.dirty||state.pending||state.editVersion!==editVersion)return;
+      state.cloud=false;state.status="Cloud draft unavailable. Showing last loaded geometry if available. Use Reload saved draft after access is restored.";
+    }).finally(()=>{state.loading=null;});
   }
   await state.loading;
   if(venueDraftSession!==state||plannerFirestore.user?.uid!==actor||!canOpenPlannerView("venue"))throw Error("Organizer session changed.");
@@ -1672,7 +1679,7 @@ async function renderVenue(){
     '<div id="venue-designer-host" aria-busy="true">Loading venue designer…</div><div id="venue-approval-host"></div>';
   const host=root.querySelector("#venue-designer-host");
   try{
-    const module=await import("./venue-editor.js?v=14");
+    const module=await import("./venue-editor.js?v=15");
     const state=await getVenueDraftState();
     if(!host.isConnected||currentView!=="venue"||venueDraftSession!==state||!canOpenPlannerView("venue"))return;
     host.removeAttribute("aria-busy");
