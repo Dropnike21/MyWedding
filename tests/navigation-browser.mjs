@@ -4,7 +4,7 @@ import {resolve,extname,sep} from "node:path";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 const root=process.cwd();
-const types={".html":"text/html",".css":"text/css",".js":"text/javascript",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml"};
+const types={".html":"text/html",".css":"text/css",".js":"text/javascript",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml",".wav":"audio/wav"};
 const server=createServer(async(req,res)=>{
  try{
   const pathname=new URL(req.url,"http://localhost").pathname;
@@ -178,6 +178,28 @@ try{
   assert.equal(await page.locator(".wedding-music-floating").isVisible(),false);
   assert.ok(!requests.some(r=>/youtube|doubleclick/i.test(r)));
   console.log("PASS music autoplay fallback, explicit pause, cross-page preference and Studio silence");
+  await context.close();
+ }
+ // Decode the actual bundled recording and confirm it plays from a gesture.
+ {
+  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
+  const page=await context.newPage();
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=[];export function startMedia(){};export function start(){}'});
+    return route.continue();
+  });
+  await page.goto(url+"#home");
+  const toggle=page.locator(".wedding-music-floating");
+  await page.waitForFunction(()=>["Play music","Pause music","Music unavailable"].includes(document.querySelector(".wedding-music-floating").getAttribute("aria-label")));
+  if(await toggle.getAttribute("aria-pressed")!=="true")await toggle.click();
+  await page.waitForFunction(()=>{const a=document.getElementById("wedding-background-music");return !a.paused&&a.currentTime>.1&&a.duration===24;});
+  assert.match(await page.locator("#wedding-background-music").getAttribute("src"),/wedding-instrumental\.wav/);
+  await page.evaluate(()=>location.hash="#planner");
+  await page.waitForFunction(()=>document.body.dataset.activeView==="planner"&&document.getElementById("wedding-background-music").paused);
+  assert.equal(await toggle.isVisible(),false);
+  console.log("PASS local audio decoding, playback and route pause");
   await context.close();
  }
  // Verify the guest booklet with a synthetic invitation and server response.
