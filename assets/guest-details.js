@@ -1,6 +1,6 @@
 import { guestAccessConfig } from "./guest-config.js?v=20261119-guestdetails1";
 import { getGuestClient, callGuestFunction } from "./firebase-services.js?v=20261119-guestdetails1";
-import { start as startPublicWedding } from "./public-wedding.js?v=20261225-visual1";
+import { start as startPublicWedding } from "./public-wedding.js?v=20270102-entrance1";
 import {startMedia} from "./wedding-media.js?v=20261227-media1";
 
 const CODE_PATTERN=/^[A-HJ-NP-Z2-9]{8}$/;
@@ -135,7 +135,7 @@ function showBookPage(index,{focus=true,animate=true}={}){
   pages.forEach((page,i)=>{
     const active=shown.includes(i);page.hidden=!active;page.inert=!active;
     if(active){
-      if(changed){const content=page.querySelector(".booklet-page-content");if(content)content.scrollTop=0;}
+      if(changed){const content=page.querySelector(".booklet-page-content");if(content)content.scrollTop=0;if(!animate||!turningLeaf)window.WeddingEntrance?.enter(content);}
       const slots=[];
       for(const image of page.querySelectorAll("[data-book-src]")){
         if(!image.getAttribute("src"))image.src=image.dataset.bookSrc;
@@ -351,7 +351,7 @@ document.addEventListener("wedding:public-details",event=>{
   renderPublic();
 });
 renderPublic();
-startPublicWedding().catch(error=>console.warn("Could not load public wedding details:",error));
+startPublicWedding().catch(error=>{window.WeddingEntrance?.finishPublic();console.warn("Could not load public wedding details:",error);});
 loadInvitation().catch(error=>{
   console.error(error);
   invitation=null;
@@ -360,4 +360,4 @@ loadInvitation().catch(error=>{
   if(guideNav)guideNav.hidden=true;
   configureConfirmation();
   status.textContent="We couldn't verify this private invitation. Please reopen the original invitation link.";
-});
+}).finally(()=>window.WeddingEntrance?.finishInvitation());

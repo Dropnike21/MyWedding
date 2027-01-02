@@ -83,7 +83,7 @@
     return cameraControlsPromise;
   }
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-return1":file==="planner.js"?"20261229-venue15":file==="guest-camera.js"?"20261227-return1":file==="wedding-media.js"?"20261227-media1":BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-return1":file==="planner.js"?"20261229-venue15-entrance1":file==="public-wedding.js"?"20270102-entrance1":file==="guest-camera.js"?"20261227-return1":file==="wedding-media.js"?"20261227-media1":BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -741,6 +741,7 @@
     const activeSection = document.getElementById("view-" + view);
     if (activeSection) {
       activateViewImages(activeSection);
+      window.WeddingEntrance?.enter(activeSection);
       activeSection.querySelectorAll(".reveal").forEach(node => {
         if (!node.classList.contains("is-revealed") && revealObserver) revealObserver.observe(node);
       });
@@ -849,8 +850,9 @@
   // protected Firebase Cloud Functions and owner-managed camera access.
   // Date, weekday, countdown and venue are read from the public-safe
   // Firebase projection, never from the private organizer document.
+  window.WeddingEntrance?.beginPublic();
   import(featureUrl("public-wedding.js"))
     .then(module=>module.start())
-    .catch(error=>console.warn("Public wedding details unavailable:",error));
+    .catch(error=>{window.WeddingEntrance?.finishPublic();console.warn("Public wedding details unavailable:",error);});
   switchView(location.hash.slice(1));
 })();
