@@ -13,14 +13,14 @@
  function remember(value){optedOut=value;try{sessionStorage.setItem(key,value?"1":"0");}catch{}}
  function paint(){
   const playing=!audio.paused&&!audio.ended&&!failed;
-  const label=failed?"Music unavailable":pending?"Cancel music":playing?"Pause music":"Play music";
+  const on=playing||(pending&&!optedOut&&!failed);
   for(const button of buttons){
-   button.setAttribute("aria-pressed",String(playing));
-   button.setAttribute("aria-label",label);
-   button.classList.toggle("is-playing",playing);
+   button.setAttribute("aria-checked",String(on));
+   button.classList.toggle("is-playing",on);
+   button.title=failed?"Music could not load. Tap to retry.":on?"Turn music off":"Turn music on";
    const icon=button.querySelector("[data-music-icon]"),copy=button.querySelector("[data-music-label]");
-   if(icon)icon.textContent=playing?"Ⅱ":"♪";
-   if(copy)copy.textContent=label;
+   if(icon)icon.textContent="♪";
+   if(copy)copy.textContent=(button.classList.contains("booklet-music-toggle")?"":"Music ")+(on?"On":"Off");
    if(button.classList.contains("wedding-music-floating"))button.hidden=!active;
   }
  }

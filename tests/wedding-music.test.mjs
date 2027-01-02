@@ -26,3 +26,10 @@ test("music respects browser permission, explicit pause and non-guest routes",()
  assert.match(music,/document\.hidden\)stop\(\)/);
  assert.match(music,/sessionStorage\.getItem\(key\)/);
 });
+
+test("music is a two-state switch without an expanded player",()=>{
+ for(const html of [home,booklet])assert.match(html,/data-wedding-music-toggle[^>]*role="switch"[^>]*aria-checked="false"/);
+ assert.doesNotMatch(home,/id="home-music-player"|id="home-music-card"/);
+ assert.match(music,/setAttribute\("aria-checked",String\(on\)\)/);
+ assert.doesNotMatch(music,/Cancel music|Pause music|Play music/);
+});
