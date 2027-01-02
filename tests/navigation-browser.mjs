@@ -83,7 +83,7 @@ try{
     const request=route.request();
     const uri=new URL(request.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js","/assets/invitation-return.js","/assets/wedding-music.js"].includes(uri.pathname)){
+    if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js"].includes(uri.pathname)){
       return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=["heroDesktop","heroMobile","invitationCover"];export function startMedia(){};export function start(){}'});
     }
     return route.continue();
@@ -118,7 +118,7 @@ try{
   await page.route("**/*",route=>{
     const req=route.request(),uri=new URL(req.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export function start(){}'});
+    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export function start(){}'});
     return route.continue();
   });
   await page.goto(url+"#camera/ABCDEFGH");
@@ -149,7 +149,7 @@ try{
    const req=route.request(),uri=new URL(req.url());
    if(uri.origin!==new URL(url).origin)return route.abort();
    if(req.resourceType()==="media")return route.abort();
-   if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=[];export function startMedia(){};export function start(){}'});
+   if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=[];export function startMedia(){};export function start(){}'});
    return route.continue();
   });
   await page.goto(url+"#home");
@@ -187,7 +187,7 @@ try{
   await page.route("**/*",route=>{
     const req=route.request(),uri=new URL(req.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=[];export function startMedia(){};export function start(){}'});
+    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=[];export function startMedia(){};export function start(){}'});
     return route.continue();
   });
   await page.goto(url+"#home");
@@ -207,8 +207,9 @@ try{
  const guideCode=(await readFile(resolve(root,"assets/guest-details.js"),"utf8")).replace(/^import .*$/gm,"").replace("let authApi=null;","let authApi={setPersistence:async()=>{},browserLocalPersistence:{},signInAnonymously:async()=>{}};");
  for(const [width,height] of [[320,568],[390,844],[768,720],[1024,600],[1440,720],[1440,900]]){
   const page=await browser.newPage({viewport:{width,height},reducedMotion:"reduce"});
-  await page.route("**/*",route=>route.request().resourceType()==="script"||!route.request().url().startsWith("http://127.0.0.1:")?route.abort():route.continue());
+  await page.route("**/*",route=>(route.request().resourceType()==="script"&&!new URL(route.request().url()).pathname.endsWith("/wedding-entrance.js"))||!route.request().url().startsWith("http://127.0.0.1:")?route.abort():route.continue());
   await page.goto(url.replace("index.html","guest-details.html")+"#ABCDEFGH");
+  assert.equal(await page.locator("#guest-details-status").getAttribute("data-wedding-loading"),"true");
   await page.evaluate(code=>{
    window.__guideWrites=[];
    let finish;
@@ -220,7 +221,8 @@ try{
    };
    new Function("guestAccessConfig","getGuestClient","callGuestFunction","startPublicWedding","startMedia","GUIDE_SLOTS",code)({callableName:"redeemInvitation"},()=>({auth:{currentUser:{uid:"synthetic",isAnonymous:true}}}),calls,async()=>{},()=>{},[]);
   },guideCode);
-  await page.waitForFunction(()=>!document.querySelector("#guest-guide-nav").hidden);
+  await page.waitForFunction(()=>!document.querySelector("#guest-guide-nav").hidden&&!document.querySelector("#guest-details-status").hasAttribute("data-wedding-loading"));
+  assert.equal(await page.locator("#guest-details-status").getAttribute("data-wedding-loading"),null);
   async function verifyBookFrame(){
     const geometry=await page.evaluate(()=>{
       const bounds=sel=>document.querySelector(sel).getBoundingClientRect();
@@ -348,7 +350,7 @@ try{
   await page.route("**/*",route=>{
     const req=route.request(),uri=new URL(req.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/camera-controls.js"].includes(uri.pathname))
+    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js","/assets/camera-controls.js"].includes(uri.pathname))
       return route.fulfill({contentType:"text/javascript",body:'export function start(){};export const HOME_SLOTS=[];export function startMedia(){}'});
     return route.continue();
   });
