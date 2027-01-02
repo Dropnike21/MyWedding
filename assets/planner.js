@@ -1724,6 +1724,7 @@ function renderCurrent() {
   else if(currentView==="venue")renderVenue();
   else if(currentView==="tables"&&approvedVenueState.status!=="legacy"){root.innerHTML=header("Reception seating","Tables and chairs are configured in Venue & seating.")+(approvedSeatingCard(approvedProjection())||seatingNotice());bindJumps();}
   else renderEntity(currentView);
+  window.WeddingEntrance?.enter(root);
 }
 function switchPlanner(view,clear=true){
   if(venueDraftSession?.pending){const picker=document.getElementById("planner-mobile-section");if(picker)picker.value=currentView;return;}

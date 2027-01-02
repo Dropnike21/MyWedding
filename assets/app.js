@@ -83,7 +83,7 @@
     return cameraControlsPromise;
   }
   function featureUrl(file) {
-    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-return1":file==="planner.js"?"20261229-venue15":file==="guest-camera.js"?"20261227-return1":file==="wedding-media.js"?"20261227-media1":BUILD), assetBase).href;
+    return new URL(file + "?v=" + (file==="camera-controls.js"?"20261227-return1":file==="planner.js"?"20261229-venue15-entrance1":file==="public-wedding.js"?"20270102-entrance1":file==="guest-camera.js"?"20261227-return1":file==="wedding-media.js"?"20261227-media1":BUILD), assetBase).href;
   }
   async function ensureViewModule(view) {
     const files = {
@@ -234,47 +234,6 @@
         });
       }, { passive: true });
     }
-  }
-
-  function setupHomeMusic() {
-    const button = document.getElementById("home-music-toggle");
-    const player = document.getElementById("home-music-player");
-    if (!button || !player) return;
-
-    const closePlayer = () => {
-      player.replaceChildren();
-      player.hidden = true;
-      button.setAttribute("aria-expanded", "false");
-      button.classList.remove("is-playing");
-      const label = button.querySelector(".music-orb-label");
-      if (label) label.textContent = "Play our song";
-    };
-
-    const openPlayer = () => {
-      const iframe = document.createElement("iframe");
-      iframe.title = "I Like You So Much, You'll Know It — Ysabelle Cuevas (official)";
-      iframe.src = "https://www.youtube-nocookie.com/embed/oVyDjvq0SHY?autoplay=1&rel=0&modestbranding=1&playsinline=1";
-      iframe.width = "100%";
-      iframe.height = "315";
-      iframe.loading = "lazy";
-      iframe.setAttribute("frameborder", "0");
-      iframe.setAttribute("allow", "autoplay; encrypted-media; fullscreen; picture-in-picture");
-      iframe.setAttribute("allowfullscreen", "");
-      player.replaceChildren(iframe);
-      player.hidden = false;
-      button.setAttribute("aria-expanded", "true");
-      button.classList.add("is-playing");
-      const label = button.querySelector(".music-orb-label");
-      if (label) label.textContent = "Hide player";
-      player.scrollIntoView({ behavior: motionOK ? "smooth" : "auto", block: "nearest" });
-    };
-
-    button.addEventListener("click", () => {
-      if (button.getAttribute("aria-expanded") === "true") closePlayer();
-      else openPlayer();
-    });
-
-    return closePlayer;
   }
 
   function setupDeviceTilt() {
@@ -758,7 +717,6 @@
     document.body.dataset.activeView = view;
     if(view==="home")initializeHomeExperience();
     updateOrganizerNavigation();
-    if (view !== "home" && typeof closeHomeMusic === "function") closeHomeMusic();
     if (view !== "camera") {
       document.dispatchEvent(new CustomEvent("wedding:camera-exit-request"));
     }
@@ -783,6 +741,7 @@
     const activeSection = document.getElementById("view-" + view);
     if (activeSection) {
       activateViewImages(activeSection);
+      window.WeddingEntrance?.enter(activeSection);
       activeSection.querySelectorAll(".reveal").forEach(node => {
         if (!node.classList.contains("is-revealed") && revealObserver) revealObserver.observe(node);
       });
@@ -874,12 +833,10 @@
   // Decorative homepage work must not delay guests opening a private
   // invitation or organizers opening their workspace.
   let homeInitialized=false;
-  let closeHomeMusic;
   function initializeHomeExperience(){
     if(homeInitialized)return;
     homeInitialized=true;
     createAmbience();
-    closeHomeMusic=setupHomeMusic();
     setupHeroParallax();
     setupDeviceTilt();
     setupSealSurprise();
@@ -893,8 +850,9 @@
   // protected Firebase Cloud Functions and owner-managed camera access.
   // Date, weekday, countdown and venue are read from the public-safe
   // Firebase projection, never from the private organizer document.
+  window.WeddingEntrance?.beginPublic();
   import(featureUrl("public-wedding.js"))
     .then(module=>module.start())
-    .catch(error=>console.warn("Public wedding details unavailable:",error));
+    .catch(error=>{window.WeddingEntrance?.finishPublic();console.warn("Public wedding details unavailable:",error);});
   switchView(location.hash.slice(1));
 })();

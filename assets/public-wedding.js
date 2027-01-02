@@ -129,6 +129,7 @@ export async function start() {
     const {app}=getWeddingClient();
     const firestore=getFirestore(app);
     onSnapshot(doc(firestore,"publicWeddingDetails","current"),snapshot=>{
+      window.WeddingEntrance?.finishPublic();
       if (!snapshot.exists()) {
         apply(FALLBACK);
         return;
@@ -136,10 +137,12 @@ export async function start() {
       const live=normalize(snapshot.data());
       if (live) apply(live);
     },error=>{
+      window.WeddingEntrance?.finishPublic();
       console.warn("Published wedding details unavailable:",error?.code || error);
       apply(FALLBACK);
     });
   } catch(error) {
+    window.WeddingEntrance?.finishPublic();
     console.warn("Wedding details will show neutral placeholders:",error?.code || error);
     apply(FALLBACK);
   }

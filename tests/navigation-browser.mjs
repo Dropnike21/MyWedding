@@ -4,7 +4,7 @@ import {resolve,extname,sep} from "node:path";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 const root=process.cwd();
-const types={".html":"text/html",".css":"text/css",".js":"text/javascript",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml"};
+const types={".html":"text/html",".css":"text/css",".js":"text/javascript",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml",".wav":"audio/wav"};
 const server=createServer(async(req,res)=>{
  try{
   const pathname=new URL(req.url,"http://localhost").pathname;
@@ -83,7 +83,7 @@ try{
     const request=route.request();
     const uri=new URL(request.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js","/assets/invitation-return.js"].includes(uri.pathname)){
+    if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js"].includes(uri.pathname)){
       return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=["heroDesktop","heroMobile","invitationCover"];export function startMedia(){};export function start(){}'});
     }
     return route.continue();
@@ -118,7 +118,7 @@ try{
   await page.route("**/*",route=>{
     const req=route.request(),uri=new URL(req.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export function start(){}'});
+    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export function start(){}'});
     return route.continue();
   });
   await page.goto(url+"#camera/ABCDEFGH");
@@ -128,13 +128,88 @@ try{
   console.log("PASS legacy personalized link redirects to booklet");
   await page.close();
  }
+ // Audio-only playback with a deterministic browser autoplay-policy simulation.
+ {
+  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
+  await context.addInitScript(()=>{
+   let paused=true;
+   window.__musicAttempts=0;window.__musicAllowed=false;
+   Object.defineProperty(HTMLMediaElement.prototype,"paused",{get(){return paused;}});
+   Object.defineProperty(HTMLMediaElement.prototype,"src",{set(value){this.dataset.mockAudioSrc=value;},get(){return this.dataset.mockAudioSrc||"";}});
+   HTMLMediaElement.prototype.play=function(){
+    window.__musicAttempts++;
+    if(!window.__musicAllowed)return Promise.reject(new DOMException("Autoplay blocked","NotAllowedError"));
+    paused=false;this.dispatchEvent(new Event("playing"));return Promise.resolve();
+   };
+   HTMLMediaElement.prototype.pause=function(){paused=true;this.dispatchEvent(new Event("pause"));};
+  });
+  const page=await context.newPage(),requests=[];
+  page.on("request",req=>requests.push(req.url()));
+  await page.route("**/*",route=>{
+   const req=route.request(),uri=new URL(req.url());
+   if(uri.origin!==new URL(url).origin)return route.abort();
+   if(req.resourceType()==="media")return route.abort();
+   if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=[];export function startMedia(){};export function start(){}'});
+   return route.continue();
+  });
+  await page.goto(url+"#home");
+  await page.waitForFunction(()=>window.__musicAttempts>=1);
+  const toggle=page.locator(".wedding-music-floating");
+  await page.waitForFunction(()=>document.querySelector(".wedding-music-floating").getAttribute("aria-checked")==="false");
+  await page.evaluate(()=>{window.__musicAllowed=true;});
+  await page.locator("#home-heading").click();
+  await page.waitForFunction(()=>document.querySelector(".wedding-music-floating").getAttribute("aria-checked")==="true");
+  await toggle.click();
+  assert.equal(await toggle.getAttribute("aria-checked"),"false");
+  const attempts=await page.evaluate(()=>window.__musicAttempts);
+  await page.locator("#home-heading").click();
+  assert.equal(await page.evaluate(()=>window.__musicAttempts),attempts);
+  await page.goto(url.replace("index.html","guest-details.html")+"#ABCDEFGH");
+  await page.waitForSelector(".booklet-music-toggle");
+  assert.equal(await page.evaluate(()=>window.__musicAttempts),0);
+  assert.equal(await page.locator(".booklet-music-toggle").getAttribute("aria-checked"),"false");
+  await page.evaluate(()=>{window.__musicAllowed=true;});
+  await page.locator(".booklet-music-toggle").click();
+  await page.waitForFunction(()=>document.querySelector(".booklet-music-toggle").getAttribute("aria-checked")==="true");
+  await page.goto(url+"#planner");
+  await page.waitForFunction(()=>document.body.dataset.activeView==="planner");
+  assert.equal(await page.evaluate(()=>window.__musicAttempts),0);
+  assert.equal(await page.locator("#wedding-background-music").getAttribute("src"),null);
+  assert.equal(await page.locator(".wedding-music-floating").isVisible(),false);
+  assert.ok(!requests.some(r=>/youtube|doubleclick/i.test(r)));
+  console.log("PASS music autoplay fallback, explicit pause, cross-page preference and Studio silence");
+  await context.close();
+ }
+ // Decode the actual bundled recording and confirm it plays from a gesture.
+ {
+  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
+  const page=await context.newPage();
+  await page.route("**/*",route=>{
+    const req=route.request(),uri=new URL(req.url());
+    if(uri.origin!==new URL(url).origin)return route.abort();
+    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js"].includes(uri.pathname))return route.fulfill({contentType:"text/javascript",body:'export const HOME_SLOTS=[];export function startMedia(){};export function start(){}'});
+    return route.continue();
+  });
+  await page.goto(url+"#home");
+  const toggle=page.locator(".wedding-music-floating");
+  await page.waitForFunction(()=>document.querySelector(".wedding-music-floating").getAttribute("aria-checked")!=="true"||!document.getElementById("wedding-background-music").paused);
+  if(await toggle.getAttribute("aria-checked")!=="true")await toggle.click();
+  await page.waitForFunction(()=>{const a=document.getElementById("wedding-background-music");return !a.paused&&a.currentTime>.1&&a.duration===24;});
+  assert.match(await page.locator("#wedding-background-music").getAttribute("src"),/wedding-instrumental\.wav/);
+  await page.evaluate(()=>location.hash="#planner");
+  await page.waitForFunction(()=>document.body.dataset.activeView==="planner"&&document.getElementById("wedding-background-music").paused);
+  assert.equal(await toggle.isVisible(),false);
+  console.log("PASS local audio decoding, playback and route pause");
+  await context.close();
+ }
  // Verify the guest booklet with a synthetic invitation and server response.
  if(process.env.BOOKLET_SCREENSHOTS)await mkdir(process.env.BOOKLET_SCREENSHOTS,{recursive:true});
  const guideCode=(await readFile(resolve(root,"assets/guest-details.js"),"utf8")).replace(/^import .*$/gm,"").replace("let authApi=null;","let authApi={setPersistence:async()=>{},browserLocalPersistence:{},signInAnonymously:async()=>{}};");
  for(const [width,height] of [[320,568],[390,844],[768,720],[1024,600],[1440,720],[1440,900]]){
   const page=await browser.newPage({viewport:{width,height},reducedMotion:"reduce"});
-  await page.route("**/*",route=>route.request().resourceType()==="script"||!route.request().url().startsWith("http://127.0.0.1:")?route.abort():route.continue());
+  await page.route("**/*",route=>(route.request().resourceType()==="script"&&!new URL(route.request().url()).pathname.endsWith("/wedding-entrance.js"))||!route.request().url().startsWith("http://127.0.0.1:")?route.abort():route.continue());
   await page.goto(url.replace("index.html","guest-details.html")+"#ABCDEFGH");
+  assert.equal(await page.locator("#guest-details-status").getAttribute("data-wedding-loading"),"true");
   await page.evaluate(code=>{
    window.__guideWrites=[];
    let finish;
@@ -146,7 +221,8 @@ try{
    };
    new Function("guestAccessConfig","getGuestClient","callGuestFunction","startPublicWedding","startMedia","GUIDE_SLOTS",code)({callableName:"redeemInvitation"},()=>({auth:{currentUser:{uid:"synthetic",isAnonymous:true}}}),calls,async()=>{},()=>{},[]);
   },guideCode);
-  await page.waitForFunction(()=>!document.querySelector("#guest-guide-nav").hidden);
+  await page.waitForFunction(()=>!document.querySelector("#guest-guide-nav").hidden&&!document.querySelector("#guest-details-status").hasAttribute("data-wedding-loading"));
+  assert.equal(await page.locator("#guest-details-status").getAttribute("data-wedding-loading"),null);
   async function verifyBookFrame(){
     const geometry=await page.evaluate(()=>{
       const bounds=sel=>document.querySelector(sel).getBoundingClientRect();
@@ -274,7 +350,7 @@ try{
   await page.route("**/*",route=>{
     const req=route.request(),uri=new URL(req.url());
     if(uri.origin!==new URL(url).origin)return route.abort();
-    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/camera-controls.js"].includes(uri.pathname))
+    if(req.resourceType()==="script"&&!["/assets/app.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js","/assets/camera-controls.js"].includes(uri.pathname))
       return route.fulfill({contentType:"text/javascript",body:'export function start(){};export const HOME_SLOTS=[];export function startMedia(){}'});
     return route.continue();
   });

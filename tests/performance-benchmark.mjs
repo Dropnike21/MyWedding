@@ -10,7 +10,7 @@ const current=process.cwd(),baseline=resolve(current,process.env.BASELINE_DIR||"
 const versions=[["before",baseline],["after",current]];
 const fixtures=[["camera-entry","?camera=1#camera/ABCDEFGH","camera"],["studio","#planner","planner"],["home","#home","home"]];
 const profiles=[["mobile",{width:390,height:844},true],["desktop",{width:1280,height:800},false]];
-const types={".html":"text/html",".css":"text/css",".js":"text/javascript",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml"};
+const types={".html":"text/html",".css":"text/css",".js":"text/javascript",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml",".wav":"audio/wav"};
 const stub='export const HOME_SLOTS=["heroDesktop","heroMobile","invitationCover"];export function startMedia(){};export function start(){}';
 const servers=[];
 async function serve(root){
@@ -58,7 +58,7 @@ try{
      await page.route("**/*",route=>{
       const request=route.request(),uri=new URL(request.url());
       if(uri.origin!==origin)return route.abort();
-      if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js","/assets/invitation-return.js"].includes(uri.pathname))
+      if(request.resourceType()==="script"&&!["/assets/app.js","/assets/camera-controls.js","/assets/invitation-return.js","/assets/wedding-music.js","/assets/wedding-entrance.js"].includes(uri.pathname))
        return route.fulfill({contentType:"text/javascript",body:stub});
       return route.continue();
      });

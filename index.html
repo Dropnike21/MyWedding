@@ -23,7 +23,11 @@
   <link rel="stylesheet" href="./assets/navigation-layout.css?v=20261225-nav2" />
   <link rel="stylesheet" href="./assets/guest-experience.css?v=20261227-return1" />
   <script src="./assets/invitation-return.js?v=20261227-return1" defer></script>
-  <script src="./assets/app.js?v=20261225-visual1-media1-venue15" defer></script>
+  <link rel="stylesheet" href="./assets/wedding-music.css?v=20270102-audio2" />
+  <link rel="stylesheet" href="./assets/wedding-entrance.css?v=20270102-entrance1" />
+  <script src="./assets/wedding-entrance.js?v=20270102-entrance1" defer></script>
+  <script src="./assets/wedding-music.js?v=20270102-audio2" defer></script>
+  <script src="./assets/app.js?v=20261225-visual1-media1-venue15-entrance1" defer></script>
 </head>
 <body>
   <div class="global-loader" id="global-loader" hidden aria-live="polite" aria-busy="true">
@@ -48,6 +52,7 @@
     <span class="build-state"><span class="live-dot"></span> PRIVATE WEDDING SITE</span>
   </header>
 
+  <button type="button" class="wedding-music-control wedding-music-floating" data-wedding-music-toggle hidden role="switch" aria-checked="false" aria-label="Background music"><span data-music-icon aria-hidden="true">♪</span><span data-music-label>Music Off</span><span class="wedding-switch-track" aria-hidden="true"></span></button>
   <button type="button" class="motion-toggle" id="motion-toggle" hidden aria-pressed="false">
   <span class="motion-toggle-icon" aria-hidden="true">◌</span>
   <span class="motion-toggle-copy"><strong>Enable tilt magic</strong><small>Move your phone to animate the page</small></span>
@@ -95,18 +100,7 @@
           <figure><img data-view-src="./assets/photos/our-story-formal.webp" data-media-slot="storyFormal" alt="Angela and Joseph holding hands in their wedding attire" width="1400" height="933" loading="lazy" decoding="async" /><figcaption>THE BEGINNING OF ALWAYS</figcaption></figure>
         </div>
       </section>
-      <aside class="home-music-card reveal" id="home-music-card" aria-label="Wedding song">
-        <div class="home-music-copy">
-          <span class="eyebrow">OUR SONG</span>
-          <h2>I Like You So Much,<br><em>You'll Know It</em></h2>
-          <p>Ysabelle Cuevas · tap to listen while you explore our story.</p>
-        </div>
-        <button class="music-orb magnetic" type="button" id="home-music-toggle" aria-expanded="false" aria-controls="home-music-player">
-          <span class="music-orb-icon" aria-hidden="true">♪</span>
-          <span class="music-orb-label">Play our song</span>
-        </button>
-        <div class="home-music-player" id="home-music-player" hidden></div>
-      </aside>
+
 
       <section class="venue-journey reveal" id="venue-journey" aria-labelledby="venue-heading" hidden>
         <div class="venue-copy">
@@ -495,5 +489,6 @@
   </dialog>
 
   <footer><span class="footer-brand">A <em>&</em> J</span><div>Built for a day we'll never forget.</div><small>© 2026 Angela & Joseph · Route location is used only for directions and is not stored</small><a class="organizer-entry" href="#planner" aria-label="Organizer sign-in to Wedding Studio"><span aria-hidden="true">◇</span> Organizer sign-in</a></footer>
+  <audio id="wedding-background-music" preload="none" loop data-audio-src="./assets/music/wedding-instrumental.wav"></audio>
 </body>
 </html>

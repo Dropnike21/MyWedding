@@ -8,13 +8,15 @@
   <link rel="stylesheet" href="./assets/guest-details.css?v=20261227-return1" />
   <link rel="stylesheet" href="./assets/wedding-photos.css?v=20261225-visual1" />
   <link rel="stylesheet" href="./assets/guest-experience.css?v=20261227-guide2" />
+  <link rel="stylesheet" href="./assets/wedding-music.css?v=20270102-audio2" />
+  <link rel="stylesheet" href="./assets/wedding-entrance.css?v=20270102-entrance1" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
 </head>
 <body class="invitation-booklet">
   <main class="booklet-shell">
     <header class="booklet-top">
-      <span class="booklet-brand">A <em>&amp;</em> J</span>
+      <div class="booklet-music-brand"><span class="booklet-brand">A <em>&amp;</em> J</span><button class="wedding-music-control booklet-music-toggle" data-wedding-music-toggle type="button" role="switch" aria-checked="false" aria-label="Background music"><span data-music-icon aria-hidden="true">♪</span><span data-music-label>Off</span></button></div>
       <p id="guest-details-status" role="status" aria-live="polite">Checking your invitation…</p>
       <details class="booklet-contents" id="booklet-contents" hidden>
         <summary>Contents</summary>
@@ -157,6 +159,9 @@
     <p class="booklet-footnote">Made with love · A &amp; J</p>
   </main>
   <script src="./assets/invitation-return.js?v=20261227-return1"></script>
-  <script type="module" src="./assets/guest-details.js?v=20261227-return1"></script>
+  <audio id="wedding-background-music" preload="none" loop data-audio-src="./assets/music/wedding-instrumental.wav"></audio>
+  <script src="./assets/wedding-entrance.js?v=20270102-entrance1" defer></script>
+  <script src="./assets/wedding-music.js?v=20270102-audio2" defer></script>
+  <script type="module" src="./assets/guest-details.js?v=20270102-entrance1"></script>
 </body>
 </html>
