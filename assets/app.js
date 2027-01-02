@@ -236,47 +236,6 @@
     }
   }
 
-  function setupHomeMusic() {
-    const button = document.getElementById("home-music-toggle");
-    const player = document.getElementById("home-music-player");
-    if (!button || !player) return;
-
-    const closePlayer = () => {
-      player.replaceChildren();
-      player.hidden = true;
-      button.setAttribute("aria-expanded", "false");
-      button.classList.remove("is-playing");
-      const label = button.querySelector(".music-orb-label");
-      if (label) label.textContent = "Play our song";
-    };
-
-    const openPlayer = () => {
-      const iframe = document.createElement("iframe");
-      iframe.title = "I Like You So Much, You'll Know It — Ysabelle Cuevas (official)";
-      iframe.src = "https://www.youtube-nocookie.com/embed/oVyDjvq0SHY?autoplay=1&rel=0&modestbranding=1&playsinline=1";
-      iframe.width = "100%";
-      iframe.height = "315";
-      iframe.loading = "lazy";
-      iframe.setAttribute("frameborder", "0");
-      iframe.setAttribute("allow", "autoplay; encrypted-media; fullscreen; picture-in-picture");
-      iframe.setAttribute("allowfullscreen", "");
-      player.replaceChildren(iframe);
-      player.hidden = false;
-      button.setAttribute("aria-expanded", "true");
-      button.classList.add("is-playing");
-      const label = button.querySelector(".music-orb-label");
-      if (label) label.textContent = "Hide player";
-      player.scrollIntoView({ behavior: motionOK ? "smooth" : "auto", block: "nearest" });
-    };
-
-    button.addEventListener("click", () => {
-      if (button.getAttribute("aria-expanded") === "true") closePlayer();
-      else openPlayer();
-    });
-
-    return closePlayer;
-  }
-
   function setupDeviceTilt() {
     const button = document.getElementById("motion-toggle");
     const supported = motionOK && window.isSecureContext &&
@@ -758,7 +717,6 @@
     document.body.dataset.activeView = view;
     if(view==="home")initializeHomeExperience();
     updateOrganizerNavigation();
-    if (view !== "home" && typeof closeHomeMusic === "function") closeHomeMusic();
     if (view !== "camera") {
       document.dispatchEvent(new CustomEvent("wedding:camera-exit-request"));
     }
@@ -874,12 +832,10 @@
   // Decorative homepage work must not delay guests opening a private
   // invitation or organizers opening their workspace.
   let homeInitialized=false;
-  let closeHomeMusic;
   function initializeHomeExperience(){
     if(homeInitialized)return;
     homeInitialized=true;
     createAmbience();
-    closeHomeMusic=setupHomeMusic();
     setupHeroParallax();
     setupDeviceTilt();
     setupSealSurprise();
